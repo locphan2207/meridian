@@ -1,14 +1,21 @@
 /**
  * Pure domain rules for the real-time price SSE stream (`GET /api/stream`) and
- * the bounded 4-second Nasdaq hot lane (`design/realtime-prices.md` §5).
+ * the bounded 4-second Nasdaq hot lane (`design/realtime-prices.md` §5),
+ * covering both regular-session `event: tick` and extended-hours (`pre`,
+ * `post`, `night`) `event: extended` streaming.
  *
  * Everything here is pure and free of Svelte or server imports so query
- * validation, oldest-checked hot-lane rotation, change detection, SSE framing,
- * and session-boundary snapshot merging are shared by the route, `PriceStore`,
- * and `LiveFeed` and tested directly with Vitest.
+ * validation, oldest-checked hot-lane rotation, activity windows, extended
+ * print extraction, change detection, SSE framing, and session-boundary
+ * merging are shared by the route, `PriceStore`, and `LiveFeed` and tested
+ * directly with Vitest.
  */
 
-import type { ApiPriceTick, ApiSnapshot } from '$lib/data/api';
+import type { ApiExtended, ApiPriceTick, ApiSnapshot } from '$lib/data/api';
+import { extendedMove, type BasisClose } from './extendedBasis';
+import { extendedSessionDate, inExtendedSession } from './extendedPrint';
+import { isLive, WINDOW_OPEN_MINUTE, type Clock, type Quoted } from './priceStore';
+import type { TapeSession } from './session';
 
 /** Max distinct symbols swept per hot tick (at most two 20-symbol `quoteBatch` calls). */
 export const HOT_MAX = 40;
@@ -24,6 +31,11 @@ export const STREAM_HEARTBEAT_MS = 20_000;
 export const STREAM_REOPEN_DEBOUNCE_MS = 50;
 /** Background-tab idle disconnect delay so abandoned tabs stop driving hot polls, ms. */
 export const HIDDEN_DISCONNECT_MS = 60_000;
+/**
+ * Backoff interval when inside an extended clock window but Nasdaq answers
+ * `session === 'closed'` (e.g. a market holiday or non-trading Sunday night), ms.
+ */
+export const EXTENDED_CLOSED_PROBE_MS = 5 * 60_000;
 
 /**
  * Valid ticker token: 1–6 uppercase letters with at most one 1–2 letter share
@@ -322,4 +334,209 @@ export function applyPriceTick(prev: ApiSnapshot | undefined, tick: ApiPriceTick
 		basis: 'close',
 		closeDate: tick.closeDate
 	});
+}
+
+/* ---- Extended-hours streaming (`pre`, `post`, `night`) ------------------ */
+
+const PRE_OPEN_MINUTE = 4 * 60; // 04:00 ET (240)
+const EARLY_CLOSE_MINUTE = 13 * 60; // 13:00 ET (780)
+const REGULAR_CLOSE_MINUTE = 16 * 60; // 16:00 ET (960)
+const POST_CLOSE_MINUTE = 20 * 60; // 20:00 ET (1200)
+const NIGHT_OPEN_MINUTE = 21 * 60; // 21:00 ET (1260)
+const DAY_END_MINUTE = 24 * 60; // 24:00 ET (1440)
+
+export type HotWindow = 'regular' | 'extended' | null;
+
+/**
+ * Which hot-lane streaming mode applies at `clock` given the feed's last
+ * reported session, or `null` when the hot lane should sleep:
+ *
+ * - `'regular'` whenever `isLive(clock, feedSession)` is true (`Mon–Fri
+ *   09:25–16:10 ET` regular session, respecting open grace and holidays).
+ * - `'extended'` during US extended and Night Session clock windows:
+ *   - `pre`: weekdays (`1..5`), `04:00–09:25 ET`
+ *   - `post`: weekdays (`1..5`), `16:00–20:00 ET`, or `13:00–16:00 ET` when
+ *     `feedSession === 'post'` (early-close half-days such as a 13:00 ET close)
+ *   - `night`: Sun–Thu `21:00–24:00 ET` or Mon–Fri `00:00–04:00 ET`
+ * - `null` at all other times (Mon–Fri `20:00–21:00 ET` pause, Fri `20:00 ET`
+ *   through Sun `21:00 ET` weekend, and weekday holidays during `09:35–16:00 ET`
+ *   when `feedSession === 'closed'`).
+ */
+export function hotWindow(clock: Clock, feedSession: TapeSession | undefined): HotWindow {
+	if (isLive(clock, feedSession)) return 'regular';
+
+	const { weekday, minutes } = clock;
+	const isWeekday = weekday >= 1 && weekday <= 5;
+
+	// Pre-market: Mon–Fri 04:00–09:25 ET
+	if (isWeekday && minutes >= PRE_OPEN_MINUTE && minutes < WINDOW_OPEN_MINUTE) {
+		return 'extended';
+	}
+
+	// Post-market: Mon–Fri 16:00–20:00 ET, or 13:00–16:00 ET on early-close half-days
+	if (
+		isWeekday &&
+		((minutes >= REGULAR_CLOSE_MINUTE && minutes < POST_CLOSE_MINUTE) ||
+			(minutes >= EARLY_CLOSE_MINUTE && minutes < REGULAR_CLOSE_MINUTE && feedSession === 'post'))
+	) {
+		return 'extended';
+	}
+
+	// Night Session: Sun–Thu 21:00–24:00 ET or Mon–Fri 00:00–04:00 ET
+	const nightEvening =
+		(weekday === 0 || (weekday >= 1 && weekday <= 4)) &&
+		minutes >= NIGHT_OPEN_MINUTE &&
+		minutes < DAY_END_MINUTE;
+	const nightMorning = isWeekday && minutes >= 0 && minutes < PRE_OPEN_MINUTE;
+	if (nightEvening || nightMorning) {
+		return 'extended';
+	}
+
+	return null;
+}
+
+export interface ExtendedTickInput {
+	symbol: string;
+	quote: Quoted;
+	close?: BasisClose;
+	now: Date;
+	refreshMs?: number;
+}
+
+/**
+ * Extracts a validated, dot-spelled `ApiExtended` print from a batch quote row,
+ * or `undefined` when the row is not a dated in-session extended print.
+ *
+ * Enforces every `ApiExtended` invariant:
+ * - Only `pre`, `post`, and `night` sessions are accepted.
+ * - `px` must be finite and `> 0`, and `tradedAt` must be finite (`api.ts`:
+ *   no `px` without a `tradedAt`).
+ * - `tradedAt` must fall inside `quote.session` on `extendedSessionDate(...)`
+ *   and not in the future (`inExtendedSession`), rejecting regular-session
+ *   carryover trades, prior-day prints, and future stamps.
+ * - `change` and `pct` are computed strictly from the official regular close
+ *   via `extendedMove` (never from Nasdaq's raw extended `percentageChange`),
+ *   remaining absent when the close cannot be matched or fails `plausibleMove`.
+ */
+export function extractExtendedTick(input: ExtendedTickInput): ApiExtended | undefined {
+	const { symbol, quote, close, now, refreshMs } = input;
+	if (quote.session !== 'pre' && quote.session !== 'post' && quote.session !== 'night') {
+		return undefined;
+	}
+	if (!Number.isFinite(quote.px) || quote.px <= 0) return undefined;
+	if (quote.tradedAt === undefined || !Number.isFinite(quote.tradedAt)) return undefined;
+	const at = now.getTime();
+	if (!Number.isFinite(at)) return undefined;
+
+	const sessionDate = extendedSessionDate(quote.session, close?.date, now);
+	if (!inExtendedSession(quote.session, quote.tradedAt, sessionDate, undefined, now)) {
+		return undefined;
+	}
+
+	const move = extendedMove(quote.session, quote.px, close, now);
+	return {
+		symbol: symbol.trim().toUpperCase().replace('/', '.'),
+		session: quote.session,
+		px: quote.px,
+		...move,
+		tradedAt: quote.tradedAt,
+		at,
+		...(refreshMs !== undefined ? { refreshMs } : {})
+	};
+}
+
+/**
+ * Whether `next` carries a visible extended-hours change from `prev` and should
+ * be broadcast.
+ *
+ * Returns `true` when `prev` is absent or any of `session`, `px`, `change`,
+ * `pct`, `volume`, `tradedAt`, or `refreshMs` differs. A newer `at` stamp
+ * alone returns `false` so unchanged sweeps do not emit redundant SSE frames.
+ */
+export function extendedChanged(prev: ApiExtended | undefined, next: ApiExtended): boolean {
+	if (!prev) return true;
+	return !(
+		prev.session === next.session &&
+		sameValue(prev.px, next.px) &&
+		sameValue(prev.change, next.change) &&
+		sameValue(prev.pct, next.pct) &&
+		sameValue(prev.volume, next.volume) &&
+		sameValue(prev.tradedAt, next.tradedAt) &&
+		sameValue(prev.refreshMs, next.refreshMs)
+	);
+}
+
+/** Formats a batch of extended-hours prints as one SSE `event: extended` frame. */
+export function formatSseExtended(ticks: readonly ApiExtended[]): string {
+	return `event: extended\ndata: ${JSON.stringify(ticks)}\n\n`;
+}
+
+function withFallbackVolume(primary: ApiExtended, fallback: ApiExtended): ApiExtended {
+	if (primary.volume === undefined && fallback.volume !== undefined) {
+		return { ...primary, volume: fallback.volume };
+	}
+	return primary;
+}
+
+/**
+ * Merges a newly arrived `ApiExtended` (from either SSE `event: extended` or
+ * REST `/api/extended`) onto the currently held `prev` without regressing.
+ *
+ * Rules:
+ * - `closed` clears the extended print (regular session opened); any update
+ *   after `closed` replaces it.
+ * - Across different active sessions (e.g. `post -> night`, `night -> pre`), a
+ *   dated print transitions to the new session, while an empty/undated
+ *   placeholder never blanks an existing dated print.
+ * - Within the same active session, an older `tradedAt` never overwrites a
+ *   newer trade, a newer `tradedAt` preserves prior session `volume` when the
+ *   batch quote omits it, and within the same minute (`tradedAt` equal) a
+ *   faster-cadence live SSE print is not clobbered by a slower-cached REST
+ *   response while still absorbing its `volume` if missing.
+ */
+export function mergeExtendedPrint(prev: ApiExtended | undefined, next: ApiExtended): ApiExtended {
+	if (!prev) return next;
+	if (next.session === 'closed') return next;
+	if (prev.session === 'closed') return next;
+
+	const nextDated = next.px !== undefined && next.tradedAt !== undefined;
+	const prevDated = prev.px !== undefined && prev.tradedAt !== undefined;
+
+	if (prev.session !== next.session) {
+		if (nextDated) return next;
+		if (prevDated) return prev;
+		return next;
+	}
+
+	// Same active session (`pre`, `post`, or `night`)
+	if (!nextDated) {
+		return prev.px !== undefined ? prev : next;
+	}
+	if (!prevDated) {
+		return next;
+	}
+
+	const prevTradedAt = prev.tradedAt!;
+	const nextTradedAt = next.tradedAt!;
+
+	if (nextTradedAt < prevTradedAt) {
+		return withFallbackVolume(prev, next);
+	}
+	if (nextTradedAt > prevTradedAt) {
+		return withFallbackVolume(next, prev);
+	}
+
+	// Same minute (`next.tradedAt === prev.tradedAt`)
+	if (
+		prev.refreshMs !== undefined &&
+		next.refreshMs !== undefined &&
+		prev.refreshMs < next.refreshMs &&
+		next.at <= prev.at + next.refreshMs
+	) {
+		return withFallbackVolume(prev, next);
+	}
+	if (next.at >= prev.at) {
+		return withFallbackVolume(next, prev);
+	}
+	return prev;
 }

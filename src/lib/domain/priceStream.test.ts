@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { API, type ApiPriceTick, type ApiSnapshot } from '$lib/data/api';
+import { API, type ApiExtended, type ApiPriceTick, type ApiSnapshot } from '$lib/data/api';
 import type { StreamOptions, Trade } from '$lib/data/provider';
+import { stampInstant } from './extendedPrint';
+import type { Quoted } from './priceStore';
 import {
+	EXTENDED_CLOSED_PROBE_MS,
 	HIDDEN_DISCONNECT_MS,
 	HOT_MAX,
 	STREAM_COALESCE_MS,
@@ -11,8 +14,13 @@ import {
 	STREAM_SYMBOLS_MAX,
 	applyPriceTick,
 	effectiveHotCadenceMs,
+	extendedChanged,
+	extractExtendedTick,
+	formatSseExtended,
 	formatSsePing,
 	formatSseTicks,
+	hotWindow,
+	mergeExtendedPrint,
 	parseStreamQuery,
 	planHotTick,
 	tickChanged
@@ -27,6 +35,7 @@ describe('constants', () => {
 		expect(STREAM_HEARTBEAT_MS).toBe(20_000);
 		expect(STREAM_REOPEN_DEBOUNCE_MS).toBe(50);
 		expect(HIDDEN_DISCONNECT_MS).toBe(60_000);
+		expect(EXTENDED_CLOSED_PROBE_MS).toBe(5 * 60_000);
 	});
 });
 
@@ -622,5 +631,650 @@ describe('applyPriceTick', () => {
 		expect('high' in nextDay).toBe(false);
 		expect('low' in nextDay).toBe(false);
 		expect('volume' in nextDay).toBe(false);
+	});
+});
+
+describe('extended stream provider and store seams', () => {
+	it('accepts optional onExtended callback on StreamOptions and tradedAt on Quoted', () => {
+		const received: ApiExtended[][] = [];
+		const opts: StreamOptions = {
+			hot: ['NVDA'],
+			onExtended: (ticks) => received.push(ticks)
+		};
+		const tick: ApiExtended = {
+			symbol: 'NVDA',
+			session: 'post',
+			px: 141.2,
+			change: 1.2,
+			pct: 0.86,
+			tradedAt: 1_798_587_720_000,
+			at: 1_798_587_724_000,
+			refreshMs: 4_000
+		};
+		opts.onExtended?.([tick]);
+		expect(received).toEqual([[tick]]);
+
+		const quoted: Quoted = {
+			px: 141.2,
+			pct: 0.86,
+			session: 'post',
+			tradedAt: tick.tradedAt
+		};
+		expect(quoted.tradedAt).toBe(tick.tradedAt);
+	});
+});
+
+const et = (h: number, m: number) => h * 60 + m;
+
+describe('hotWindow', () => {
+	it('returns regular during Mon–Fri 09:25–16:10 ET when live (including open grace)', () => {
+		for (const weekday of [1, 2, 3, 4, 5]) {
+			// 09:25–09:34 open grace is always regular even if feed still says pre or closed
+			expect(hotWindow({ weekday, minutes: et(9, 25) }, 'pre')).toBe('regular');
+			expect(hotWindow({ weekday, minutes: et(9, 34) }, 'closed')).toBe('regular');
+			// 09:35–16:09 is regular when feed says regular or is not yet known
+			expect(hotWindow({ weekday, minutes: et(9, 35) }, 'regular')).toBe('regular');
+			expect(hotWindow({ weekday, minutes: et(12, 0) }, undefined)).toBe('regular');
+			expect(hotWindow({ weekday, minutes: et(16, 0) }, 'regular')).toBe('regular');
+			expect(hotWindow({ weekday, minutes: et(16, 9) }, 'regular')).toBe('regular');
+		}
+	});
+
+	it('returns null on weekday holidays during 09:35–15:59 ET when feed reports closed', () => {
+		expect(hotWindow({ weekday: 1, minutes: et(9, 35) }, 'closed')).toBeNull();
+		expect(hotWindow({ weekday: 3, minutes: et(12, 0) }, 'closed')).toBeNull();
+		expect(hotWindow({ weekday: 5, minutes: et(13, 0) }, 'closed')).toBeNull();
+		expect(hotWindow({ weekday: 5, minutes: et(15, 59) }, 'closed')).toBeNull();
+	});
+
+	it('returns extended during early-close post-market (13:00–15:59 ET) when feedSession is post', () => {
+		expect(hotWindow({ weekday: 5, minutes: et(12, 59) }, 'post')).toBeNull();
+		expect(hotWindow({ weekday: 5, minutes: et(13, 0) }, 'post')).toBe('extended');
+		expect(hotWindow({ weekday: 5, minutes: et(14, 30) }, 'post')).toBe('extended');
+		expect(hotWindow({ weekday: 5, minutes: et(15, 59) }, 'post')).toBe('extended');
+		// Regular feed still stays regular until it switches to post
+		expect(hotWindow({ weekday: 5, minutes: et(13, 0) }, 'regular')).toBe('regular');
+	});
+
+	it('returns extended during weekday pre-market (04:00–09:24 ET)', () => {
+		for (const weekday of [1, 2, 3, 4, 5]) {
+			expect(hotWindow({ weekday, minutes: et(4, 0) }, 'pre')).toBe('extended');
+			expect(hotWindow({ weekday, minutes: et(4, 0) }, 'closed')).toBe('extended');
+			expect(hotWindow({ weekday, minutes: et(7, 30) }, undefined)).toBe('extended');
+			expect(hotWindow({ weekday, minutes: et(9, 24) }, 'pre')).toBe('extended');
+		}
+	});
+
+	it('returns extended during weekday post-market (16:00–19:59 ET) once no longer regular', () => {
+		for (const weekday of [1, 2, 3, 4, 5]) {
+			expect(hotWindow({ weekday, minutes: et(16, 0) }, 'post')).toBe('extended');
+			expect(hotWindow({ weekday, minutes: et(16, 0) }, 'closed')).toBe('extended');
+			expect(hotWindow({ weekday, minutes: et(16, 10) }, 'regular')).toBe('extended');
+			expect(hotWindow({ weekday, minutes: et(18, 30) }, 'post')).toBe('extended');
+			expect(hotWindow({ weekday, minutes: et(19, 59) }, 'post')).toBe('extended');
+		}
+	});
+
+	it('returns null during the 20:00–20:59 ET pause on every weekday', () => {
+		for (const weekday of [1, 2, 3, 4, 5]) {
+			expect(hotWindow({ weekday, minutes: et(20, 0) }, 'post')).toBeNull();
+			expect(hotWindow({ weekday, minutes: et(20, 30) }, 'closed')).toBeNull();
+			expect(hotWindow({ weekday, minutes: et(20, 59) }, 'night')).toBeNull();
+		}
+	});
+
+	it('returns extended during Night Session (Sun–Thu 21:00–23:59 ET and Mon–Fri 00:00–03:59 ET)', () => {
+		for (const weekday of [0, 1, 2, 3, 4]) {
+			expect(hotWindow({ weekday, minutes: et(21, 0) }, 'night')).toBe('extended');
+			expect(hotWindow({ weekday, minutes: et(21, 0) }, 'closed')).toBe('extended');
+			expect(hotWindow({ weekday, minutes: et(23, 59) }, undefined)).toBe('extended');
+		}
+		for (const weekday of [1, 2, 3, 4, 5]) {
+			expect(hotWindow({ weekday, minutes: et(0, 0) }, 'night')).toBe('extended');
+			expect(hotWindow({ weekday, minutes: et(2, 15) }, 'closed')).toBe('extended');
+			expect(hotWindow({ weekday, minutes: et(3, 59) }, 'night')).toBe('extended');
+		}
+	});
+
+	it('returns null across the entire weekend (Fri 20:00 ET through Sun 20:59 ET)', () => {
+		// Friday evening after 20:00 (no Friday night session)
+		expect(hotWindow({ weekday: 5, minutes: et(20, 0) }, 'closed')).toBeNull();
+		expect(hotWindow({ weekday: 5, minutes: et(21, 0) }, 'night')).toBeNull();
+		expect(hotWindow({ weekday: 5, minutes: et(23, 59) }, 'night')).toBeNull();
+
+		// All of Saturday
+		for (const minutes of [et(0, 0), et(3, 59), et(4, 0), et(10, 0), et(16, 0), et(21, 0), et(23, 59)]) {
+			expect(hotWindow({ weekday: 6, minutes }, 'closed')).toBeNull();
+			expect(hotWindow({ weekday: 6, minutes }, 'night')).toBeNull();
+		}
+
+		// Sunday until 20:59 ET
+		for (const minutes of [et(0, 0), et(3, 59), et(4, 0), et(10, 0), et(16, 0), et(20, 59)]) {
+			expect(hotWindow({ weekday: 0, minutes }, 'closed')).toBeNull();
+			expect(hotWindow({ weekday: 0, minutes }, 'night')).toBeNull();
+		}
+		// Sunday 21:00 ET opens Monday's night
+		expect(hotWindow({ weekday: 0, minutes: et(21, 0) }, 'closed')).toBe('extended');
+	});
+});
+
+describe('extractExtendedTick', () => {
+	const mustStamp = (s: string) => {
+		const t = stampInstant(s);
+		if (t === undefined) throw new Error(`bad stamp: ${s}`);
+		return t;
+	};
+
+	it('extracts a post-market print with dot-spelled symbol and move from official regular close', () => {
+		// Tue Dec 29, 2026 18:45 ET = 23:45 UTC (EST = UTC-5)
+		const now = new Date('2026-12-29T23:45:00Z');
+		const tradedAt = mustStamp('Dec 29, 2026 6:42 PM ET');
+		const tick = extractExtendedTick({
+			symbol: ' brk/b ',
+			quote: {
+				px: 455.5,
+				// Deliberately wrong Nasdaq extended pct/change — must be ignored!
+				pct: 9.99,
+				change: 40,
+				session: 'post',
+				volume: 999_999,
+				tradedAt
+			},
+			close: { date: '2026-12-29', px: 450 },
+			now,
+			refreshMs: 4_000
+		});
+
+		expect(tick).toEqual({
+			symbol: 'BRK.B',
+			session: 'post',
+			px: 455.5,
+			change: 5.5,
+			pct: 1.22,
+			tradedAt,
+			at: now.getTime(),
+			refreshMs: 4_000
+		});
+		expect('volume' in tick!).toBe(false);
+	});
+
+	it('extracts a pre-market print measured against the prior regular close and omits refreshMs when absent', () => {
+		// Tue Dec 29, 2026 07:30 ET = 12:30 UTC
+		const now = new Date('2026-12-29T12:30:00Z');
+		const tradedAt = mustStamp('Dec 29, 2026 7:29 AM ET');
+		const tick = extractExtendedTick({
+			symbol: 'nvda',
+			quote: { px: 142.8, pct: 0, session: 'pre', tradedAt },
+			close: { date: '2026-12-28', px: 140 },
+			now
+		});
+
+		expect(tick).toEqual({
+			symbol: 'NVDA',
+			session: 'pre',
+			px: 142.8,
+			change: 2.8,
+			pct: 2,
+			tradedAt,
+			at: now.getTime()
+		});
+		expect('refreshMs' in tick!).toBe(false);
+	});
+
+	it('extracts Night Session prints before and after midnight, including Sunday night', () => {
+		// Tue Dec 29, 2026 21:40 ET = Dec 30 02:40 UTC (follows Dec 29 close)
+		const eveNow = new Date('2026-12-30T02:40:00Z');
+		const eveTrade = mustStamp('Dec 29, 2026 9:38 PM ET');
+		expect(
+			extractExtendedTick({
+				symbol: 'AAPL',
+				quote: { px: 252.5, pct: 0, session: 'night', tradedAt: eveTrade },
+				close: { date: '2026-12-29', px: 250 },
+				now: eveNow,
+				refreshMs: 4_000
+			})
+		).toEqual({
+			symbol: 'AAPL',
+			session: 'night',
+			px: 252.5,
+			change: 2.5,
+			pct: 1,
+			tradedAt: eveTrade,
+			at: eveNow.getTime(),
+			refreshMs: 4_000
+		});
+
+		// Wed Dec 30, 2026 01:30 ET = Dec 30 06:30 UTC (still follows Dec 29 close)
+		const earlyNow = new Date('2026-12-30T06:30:00Z');
+		const earlyTrade = mustStamp('Dec 30, 2026 1:29 AM ET');
+		expect(
+			extractExtendedTick({
+				symbol: 'AAPL',
+				quote: { px: 247.5, pct: 0, session: 'night', tradedAt: earlyTrade },
+				close: { date: '2026-12-29', px: 250 },
+				now: earlyNow
+			})
+		).toEqual({
+			symbol: 'AAPL',
+			session: 'night',
+			px: 247.5,
+			change: -2.5,
+			pct: -1,
+			tradedAt: earlyTrade,
+			at: earlyNow.getTime()
+		});
+
+		// Sun Dec 27, 2026 21:30 ET = Dec 28 02:30 UTC (Monday's night, follows Fri Dec 25 / Thu Dec 24 close)
+		const sunNow = new Date('2026-12-28T02:30:00Z');
+		const sunTrade = mustStamp('Dec 27, 2026 9:25 PM ET');
+		expect(
+			extractExtendedTick({
+				symbol: 'MSFT',
+				quote: { px: 420, pct: 0, session: 'night', tradedAt: sunTrade },
+				close: { date: '2026-12-24', px: 400 },
+				now: sunNow
+			})
+		).toEqual({
+			symbol: 'MSFT',
+			session: 'night',
+			px: 420,
+			change: 20,
+			pct: 5,
+			tradedAt: sunTrade,
+			at: sunNow.getTime()
+		});
+	});
+
+	it('rejects non-extended sessions, invalid prices, and missing or non-finite tradedAt', () => {
+		const now = new Date('2026-12-29T23:45:00Z');
+		const tradedAt = mustStamp('Dec 29, 2026 6:42 PM ET');
+		const close = { date: '2026-12-29', px: 100 };
+
+		expect(extractExtendedTick({ symbol: 'AAPL', quote: { px: 101, pct: 1, session: 'regular', tradedAt }, close, now })).toBeUndefined();
+		expect(extractExtendedTick({ symbol: 'AAPL', quote: { px: 101, pct: 1, session: 'closed', tradedAt }, close, now })).toBeUndefined();
+		expect(extractExtendedTick({ symbol: 'AAPL', quote: { px: 101, pct: 1, tradedAt }, close, now })).toBeUndefined();
+
+		expect(extractExtendedTick({ symbol: 'AAPL', quote: { px: 0, pct: 0, session: 'post', tradedAt }, close, now })).toBeUndefined();
+		expect(extractExtendedTick({ symbol: 'AAPL', quote: { px: -10, pct: 0, session: 'post', tradedAt }, close, now })).toBeUndefined();
+		expect(extractExtendedTick({ symbol: 'AAPL', quote: { px: Number.NaN, pct: 0, session: 'post', tradedAt }, close, now })).toBeUndefined();
+		expect(extractExtendedTick({ symbol: 'AAPL', quote: { px: Number.POSITIVE_INFINITY, pct: 0, session: 'post', tradedAt }, close, now })).toBeUndefined();
+
+		// No undated extended print is ever emitted
+		expect(extractExtendedTick({ symbol: 'AAPL', quote: { px: 101, pct: 1, session: 'post' }, close, now })).toBeUndefined();
+		expect(extractExtendedTick({ symbol: 'AAPL', quote: { px: 101, pct: 1, session: 'post', tradedAt: Number.NaN }, close, now })).toBeUndefined();
+	});
+
+	it('rejects trades outside their session window, from prior days, or in the future', () => {
+		const postNow = new Date('2026-12-29T23:45:00Z'); // Tue 18:45 ET
+		const close = { date: '2026-12-29', px: 100 };
+
+		// Regular-session carryover trade at 15:59 ET
+		expect(
+			extractExtendedTick({
+				symbol: 'RIVN',
+				quote: { px: 101, pct: 1, session: 'post', tradedAt: mustStamp('Dec 29, 2026 3:59 PM ET') },
+				close,
+				now: postNow
+			})
+		).toBeUndefined();
+
+		// Prior day's after-hours trade
+		expect(
+			extractExtendedTick({
+				symbol: 'RIVN',
+				quote: { px: 101, pct: 1, session: 'post', tradedAt: mustStamp('Dec 28, 2026 6:30 PM ET') },
+				close,
+				now: postNow
+			})
+		).toBeUndefined();
+
+		// Future trade (> 60s ahead of now)
+		expect(
+			extractExtendedTick({
+				symbol: 'RIVN',
+				quote: { px: 101, pct: 1, session: 'post', tradedAt: mustStamp('Dec 29, 2026 6:50 PM ET') },
+				close,
+				now: postNow
+			})
+		).toBeUndefined();
+
+		// Post-market without a close date cannot establish sessionDate
+		expect(
+			extractExtendedTick({
+				symbol: 'RIVN',
+				quote: { px: 101, pct: 1, session: 'post', tradedAt: mustStamp('Dec 29, 2026 6:30 PM ET') },
+				now: postNow
+			})
+		).toBeUndefined();
+
+		// Thin name keeping its 7:30 PM after-hours trade during Night Session at 21:40 ET
+		const nightNow = new Date('2026-12-30T02:40:00Z'); // Tue 21:40 ET
+		expect(
+			extractExtendedTick({
+				symbol: 'KRUS',
+				quote: { px: 101, pct: 1, session: 'night', tradedAt: mustStamp('Dec 29, 2026 7:30 PM ET') },
+				close,
+				now: nightNow
+			})
+		).toBeUndefined();
+
+		// Pre-market trade outside 04:00–09:30 ET
+		const preNow = new Date('2026-12-29T14:35:00Z'); // Tue 09:35 ET
+		expect(
+			extractExtendedTick({
+				symbol: 'AAPL',
+				quote: { px: 101, pct: 1, session: 'pre', tradedAt: mustStamp('Dec 29, 2026 9:30 AM ET') },
+				close: { date: '2026-12-28', px: 100 },
+				now: preNow
+			})
+		).toBeUndefined();
+	});
+
+	it('keeps px and omits change/pct when close is absent, mismatched, or split-implausible', () => {
+		// Pre-market without close
+		const preNow = new Date('2026-12-29T12:30:00Z'); // Tue 07:30 ET
+		const preTrade = mustStamp('Dec 29, 2026 7:29 AM ET');
+		const noClose = extractExtendedTick({
+			symbol: 'SNDK',
+			quote: { px: 88.08, pct: -88.3, session: 'pre', tradedAt: preTrade },
+			now: preNow
+		});
+		expect(noClose).toEqual({
+			symbol: 'SNDK',
+			session: 'pre',
+			px: 88.08,
+			tradedAt: preTrade,
+			at: preNow.getTime()
+		});
+		expect('change' in noClose!).toBe(false);
+		expect('pct' in noClose!).toBe(false);
+
+		// 8:1 unadjusted split close ($755.16 vs $88.08): fails plausibleMove -> change/pct omitted
+		const splitMove = extractExtendedTick({
+			symbol: 'SNDK',
+			quote: { px: 88.08, pct: -88.3, session: 'pre', tradedAt: preTrade },
+			close: { date: '2026-12-28', px: 755.16 },
+			now: preNow
+		});
+		expect(splitMove).toEqual({
+			symbol: 'SNDK',
+			session: 'pre',
+			px: 88.08,
+			tradedAt: preTrade,
+			at: preNow.getTime()
+		});
+		expect('change' in splitMove!).toBe(false);
+		expect('pct' in splitMove!).toBe(false);
+
+		// Reverse split (> 3x close): fails plausibleMove -> change/pct omitted
+		const revSplit = extractExtendedTick({
+			symbol: 'REV',
+			quote: { px: 301, pct: 201, session: 'pre', tradedAt: preTrade },
+			close: { date: '2026-12-28', px: 100 },
+			now: preNow
+		});
+		expect('change' in revSplit!).toBe(false);
+		expect('pct' in revSplit!).toBe(false);
+	});
+});
+
+describe('extendedChanged', () => {
+	const base: ApiExtended = {
+		symbol: 'NVDA',
+		session: 'post',
+		px: 141.5,
+		change: 1.5,
+		pct: 1.07,
+		volume: 2_500_000,
+		tradedAt: 1_798_587_720_000,
+		refreshMs: 4_000,
+		at: 1_798_587_724_000
+	};
+
+	it('returns true when prev is undefined', () => {
+		expect(extendedChanged(undefined, base)).toBe(true);
+	});
+
+	it('returns false when only at changes and treats -0 and 0 as equal', () => {
+		expect(extendedChanged(base, { ...base, at: base.at + 4_000 })).toBe(false);
+		expect(extendedChanged({ ...base, change: -0, pct: -0 }, { ...base, change: 0, pct: 0, at: base.at + 4_000 })).toBe(
+			false
+		);
+	});
+
+	it('returns true when any observable field changes, including undefined transitions', () => {
+		expect(extendedChanged(base, { ...base, session: 'night', at: base.at + 4_000 })).toBe(true);
+		expect(extendedChanged(base, { ...base, session: 'closed', at: base.at + 4_000 })).toBe(true);
+		expect(extendedChanged(base, { ...base, px: 141.51, at: base.at + 4_000 })).toBe(true);
+		expect(extendedChanged(base, { ...base, px: undefined, at: base.at + 4_000 })).toBe(true);
+		expect(extendedChanged(base, { ...base, change: 1.51, at: base.at + 4_000 })).toBe(true);
+		expect(extendedChanged({ ...base, change: undefined }, { ...base, change: 0, at: base.at + 4_000 })).toBe(true);
+		expect(extendedChanged(base, { ...base, pct: 1.08, at: base.at + 4_000 })).toBe(true);
+		expect(extendedChanged(base, { ...base, pct: undefined, at: base.at + 4_000 })).toBe(true);
+		expect(extendedChanged(base, { ...base, volume: 2_600_000, at: base.at + 4_000 })).toBe(true);
+		expect(extendedChanged(base, { ...base, volume: undefined, at: base.at + 4_000 })).toBe(true);
+		expect(extendedChanged(base, { ...base, tradedAt: base.tradedAt! + 60_000, at: base.at + 4_000 })).toBe(true);
+		expect(extendedChanged(base, { ...base, refreshMs: 8_000, at: base.at + 4_000 })).toBe(true);
+		expect(extendedChanged(base, { ...base, refreshMs: undefined, at: base.at + 4_000 })).toBe(true);
+	});
+});
+
+describe('formatSseExtended', () => {
+	it('formats extended print batches as event: extended frames', () => {
+		const ticks: ApiExtended[] = [
+			{
+				symbol: 'NVDA',
+				session: 'post',
+				px: 141.5,
+				change: 1.5,
+				pct: 1.07,
+				tradedAt: 1_798_587_720_000,
+				refreshMs: 4_000,
+				at: 1_798_587_724_000
+			},
+			{ symbol: 'SPY', session: 'closed', at: 1_798_587_724_000 }
+		];
+		const frame = formatSseExtended(ticks);
+		expect(frame).toBe(`event: extended\ndata: ${JSON.stringify(ticks)}\n\n`);
+		expect(JSON.parse(frame.split('\n')[1].slice('data: '.length))).toEqual(ticks);
+	});
+});
+
+describe('mergeExtendedPrint', () => {
+	const T0 = 1_798_587_720_000; // 6:42:00 PM ET
+	const T1 = T0 + 60_000; // 6:43:00 PM ET
+
+	const postPrint: ApiExtended = {
+		symbol: 'NVDA',
+		session: 'post',
+		px: 141.5,
+		change: 1.5,
+		pct: 1.07,
+		volume: 1_200_000,
+		tradedAt: T0,
+		refreshMs: 60_000,
+		at: T0 + 10_000
+	};
+
+	it('returns next when prev is undefined', () => {
+		expect(mergeExtendedPrint(undefined, postPrint)).toEqual(postPrint);
+	});
+
+	it('clears the extended print when next.session is closed, and replaces closed with any next update', () => {
+		const closed: ApiExtended = { symbol: 'NVDA', session: 'closed', at: T1 };
+		expect(mergeExtendedPrint(postPrint, closed)).toEqual(closed);
+
+		const prePrint: ApiExtended = {
+			symbol: 'NVDA',
+			session: 'pre',
+			px: 142,
+			change: 2,
+			pct: 1.43,
+			tradedAt: T1,
+			refreshMs: 4_000,
+			at: T1 + 2_000
+		};
+		expect(mergeExtendedPrint(closed, prePrint)).toEqual(prePrint);
+	});
+
+	it('transitions across active sessions only when next has a dated print, never blanking prev', () => {
+		const emptyNight: ApiExtended = { symbol: 'NVDA', session: 'night', at: T1 + 5_000 };
+		expect(mergeExtendedPrint(postPrint, emptyNight)).toBe(postPrint);
+
+		const datedNight: ApiExtended = {
+			symbol: 'NVDA',
+			session: 'night',
+			px: 142.2,
+			change: 2.2,
+			pct: 1.57,
+			tradedAt: T1 + 60_000,
+			refreshMs: 4_000,
+			at: T1 + 62_000
+		};
+		// New session does NOT carry over post-market volume
+		const transitioned = mergeExtendedPrint(postPrint, datedNight);
+		expect(transitioned).toEqual(datedNight);
+		expect('volume' in transitioned).toBe(false);
+
+		// Empty prev transitions cleanly to empty next session
+		const emptyPost: ApiExtended = { symbol: 'NVDA', session: 'post', at: T0 };
+		expect(mergeExtendedPrint(emptyPost, emptyNight)).toEqual(emptyNight);
+	});
+
+	it('keeps dated prev when same-session next is undated, and upgrades undated prev to dated next', () => {
+		const undated: ApiExtended = { symbol: 'NVDA', session: 'post', at: T1 };
+		expect(mergeExtendedPrint(postPrint, undated)).toBe(postPrint);
+		expect(mergeExtendedPrint(undated, postPrint)).toBe(postPrint);
+
+		const undatedLater: ApiExtended = { symbol: 'NVDA', session: 'post', at: T1 + 5_000 };
+		expect(mergeExtendedPrint(undated, undatedLater)).toBe(undatedLater);
+	});
+
+	it('never regresses to an older tradedAt, attaching volume only when prev lacks it', () => {
+		const sseNewer: ApiExtended = {
+			symbol: 'NVDA',
+			session: 'post',
+			px: 142.1,
+			change: 2.1,
+			pct: 1.5,
+			tradedAt: T1,
+			refreshMs: 4_000,
+			at: T1 + 4_000
+		};
+		const olderRestWithVol: ApiExtended = {
+			...postPrint,
+			tradedAt: T0,
+			volume: 2_000_000,
+			at: T1 + 8_000
+		};
+		expect(mergeExtendedPrint(sseNewer, olderRestWithVol)).toEqual({
+			...sseNewer,
+			volume: 2_000_000
+		});
+
+		// Does not overwrite prev's existing volume when regressing
+		const withExistingVol: ApiExtended = { ...sseNewer, volume: 2_500_000 };
+		expect(mergeExtendedPrint(withExistingVol, olderRestWithVol)).toBe(withExistingVol);
+	});
+
+	it('advances on newer tradedAt while preserving session volume when batch quote omits it', () => {
+		const sseNextMinute: ApiExtended = {
+			symbol: 'NVDA',
+			session: 'post',
+			px: 142.25,
+			change: 2.25,
+			pct: 1.61,
+			tradedAt: T1,
+			refreshMs: 4_000,
+			at: T1 + 2_000
+		};
+		expect(mergeExtendedPrint(postPrint, sseNextMinute)).toEqual({
+			...sseNextMinute,
+			volume: postPrint.volume
+		});
+
+		// Uses next.volume when next provides one
+		const restNextMinute: ApiExtended = { ...sseNextMinute, volume: 1_800_000, refreshMs: 60_000 };
+		expect(mergeExtendedPrint(postPrint, restNextMinute)).toEqual(restNextMinute);
+
+		// Leaves volume absent when neither carries one
+		const prevNoVol: ApiExtended = { ...postPrint, volume: undefined };
+		delete prevNoVol.volume;
+		const merged = mergeExtendedPrint(prevNoVol, sseNextMinute);
+		expect(merged).toEqual(sseNextMinute);
+		expect('volume' in merged).toBe(false);
+	});
+
+	it('handles same-minute SSE-vs-REST precedence without clobbering live 4s SSE prints', () => {
+		const liveSse: ApiExtended = {
+			symbol: 'NVDA',
+			session: 'post',
+			px: 141.9,
+			change: 1.9,
+			pct: 1.36,
+			tradedAt: T0,
+			refreshMs: 4_000,
+			at: T0 + 20_000
+		};
+		const cachedRest: ApiExtended = {
+			symbol: 'NVDA',
+			session: 'post',
+			px: 141.4,
+			change: 1.4,
+			pct: 1.0,
+			volume: 1_500_000,
+			tradedAt: T0,
+			refreshMs: 60_000,
+			at: T0 + 25_000 // within liveSse.at + 60_000
+		};
+
+		// Slower cached REST must NOT clobber live 4s SSE in the same minute, but attaches volume
+		const kept = mergeExtendedPrint(liveSse, cachedRest);
+		expect(kept).toEqual({
+			...liveSse,
+			volume: 1_500_000
+		});
+
+		// If liveSse already had volume, keeps liveSse untouched
+		const liveSseWithVol: ApiExtended = { ...liveSse, volume: 1_600_000 };
+		expect(mergeExtendedPrint(liveSseWithVol, cachedRest)).toBe(liveSseWithVol);
+
+		// Once next.at > prev.at + next.refreshMs (SSE went stale), fresh REST wins
+		const freshRestAfterStale: ApiExtended = {
+			...cachedRest,
+			at: liveSse.at + cachedRest.refreshMs! + 1
+		};
+		expect(mergeExtendedPrint(liveSse, freshRestAfterStale)).toEqual(freshRestAfterStale);
+
+		// Reverse direction: faster 4s SSE arriving after slower 60s REST in the same minute wins and keeps REST volume
+		const sseAfterRest: ApiExtended = {
+			...liveSse,
+			at: cachedRest.at + 4_000
+		};
+		expect(mergeExtendedPrint(cachedRest, sseAfterRest)).toEqual({
+			...sseAfterRest,
+			volume: cachedRest.volume
+		});
+
+		// Multiple 4s SSE ticks inside the same minute advance monotonically and preserve volume
+		const nextSseTick: ApiExtended = {
+			...liveSse,
+			px: 142.05,
+			change: 2.05,
+			pct: 1.46,
+			at: liveSse.at + 4_000
+		};
+		expect(mergeExtendedPrint(kept, nextSseTick)).toEqual({
+			...nextSseTick,
+			volume: 1_500_000
+		});
+
+		// Out-of-order older `at` in the same minute does not overwrite prev
+		const olderAtSameMinute: ApiExtended = {
+			...liveSse,
+			px: 141.1,
+			at: liveSse.at - 4_000
+		};
+		expect(mergeExtendedPrint(liveSse, olderAtSameMinute)).toBe(liveSse);
 	});
 });

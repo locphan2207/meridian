@@ -199,6 +199,8 @@ export type StreamStatus = 'open' | 'closed' | 'error';
 export interface StreamOptions {
 	/** Subset of `symbols` eligible for the server's fast hot lane. */
 	hot?: string[];
+	/** Receives batched extended-hours prints pushed on `event: extended`. */
+	onExtended?: (ticks: ApiExtended[]) => void;
 }
 
 export interface MarketDataProvider {

@@ -146,6 +146,12 @@ export interface Quoted {
 	prevClose?: number;
 	/** Shares traded in the session. Absent outside it, where Nasdaq's figure mixes two days. */
 	volume?: number;
+	/**
+	 * Epoch ms of the row's last trade time (`stampInstant(lastTradeTimestamp)`).
+	 * Present when the batch quote's timestamp carries a wall-clock time
+	 * (`"Dec 29, 2026 6:42 PM ET"`), absent for date-only closes.
+	 */
+	tradedAt?: number;
 }
 
 /** A held price: the last answer for the name, and when it was read. */
