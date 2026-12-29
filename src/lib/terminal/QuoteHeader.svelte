@@ -26,6 +26,16 @@
 		 * settled half is never held back by an unsettled one.
 		 */
 		companyPending?: boolean;
+		/**
+		 * The symbol's last price change, from `live.tick()`.
+		 *
+		 * A prop rather than a store read, for the same reason the numbers are
+		 * formatted upstream: this header has no opinion about where its data
+		 * comes from. It is also the only way the header and the rail cannot
+		 * flash differently — both are handed the one computation rather than
+		 * each making their own.
+		 */
+		tick?: Tick;
 		/** The extended print's last change of price (`company.get(s).extendedTick`), for its flash. */
 		afterTick?: Tick;
 		/** How often the page asks for the extended print again, ms (`company.extendedPollMs`). */
@@ -43,6 +53,7 @@
 		view,
 		quote: q,
 		companyPending = false,
+		tick,
 		afterTick,
 		afterPollMs,
 		action
@@ -181,9 +192,15 @@
 					<Skeleton width="104px" height="18px" />
 				{:else}
 					<!-- Always reflects the current spot price; keeps `NumberFlow` mounted
-					     across live ticks so odometer digit reels roll smoothly in place
-					     without a competing background flash. -->
-					<span class="last">
+					     across live ticks so odometer digit reels roll smoothly without
+					     resetting, while alternating keyframe names via `data-tick-phase`
+					     replay the directional flash on consecutive same-direction ticks
+					     without remounting or JS timers (#500). -->
+					<span
+						class="last"
+						data-tick={tick?.dir}
+						data-tick-phase={tick ? tick.seq % 2 : undefined}
+					>
 						<NumberFlow value={q.last} />
 					</span>
 					<!-- The percentage leads, in the pill; the points follow it
@@ -197,7 +214,8 @@
 			     every width, so the anchor is as wide as its price and not its
 			     price and its print. -->
 			{#if after}
-				<!-- Static extended print keeps `.tick-flash` when an answer moves it. -->
+				<!-- The print flashes as the headline does when an answer moves
+				     it — using static `.tick-flash`, keyed on `afterTick?.seq`. -->
 				<!-- The mark runs straight into the price, as it runs into the
 				     time on the as-of line: a space here as well as its margin
 				     set the price further from its moon than the time from its. -->
@@ -377,6 +395,41 @@
 		white-space: nowrap;
 	}
 
+	/*
+	 * Two identical keyframes toggled by `data-tick-phase` (even/odd `tick.seq`)
+	 * so consecutive ticks in the same direction replay the directional wash and
+	 * ink tint without unmounting `NumberFlow`'s rolling digit reels (#500).
+	 * Kept active under `prefers-reduced-motion` (colour only, zero motion) while
+	 * `NumberFlow` disables its vertical reel transition for instant swaps.
+	 */
+	@keyframes headline-tick-a {
+		from {
+			background-color: var(--tick-wash);
+			color: var(--tick-ink);
+			text-shadow: 0 0 18px var(--tick-wash);
+		}
+
+		to {
+			background-color: transparent;
+			color: var(--ink-body);
+			text-shadow: 0 0 0 transparent;
+		}
+	}
+
+	@keyframes headline-tick-b {
+		from {
+			background-color: var(--tick-wash);
+			color: var(--tick-ink);
+			text-shadow: 0 0 18px var(--tick-wash);
+		}
+
+		to {
+			background-color: transparent;
+			color: var(--ink-body);
+			text-shadow: 0 0 0 transparent;
+		}
+	}
+
 	.last {
 		display: inline-flex;
 		align-items: baseline;
@@ -386,6 +439,29 @@
 		line-height: 1;
 		letter-spacing: -0.01em;
 		color: var(--ink-body);
+		border-radius: var(--r-tag);
+		/* Layout-neutral padding matching `.tick-flash` so directional wash
+		   reaches past the digits without shifting neighbouring elements. */
+		padding: 2px 4px;
+		margin: -2px -4px;
+	}
+
+	.last[data-tick='up'] {
+		--tick-wash: var(--up-wash);
+		--tick-ink: var(--up-text);
+	}
+
+	.last[data-tick='down'] {
+		--tick-wash: var(--down-wash);
+		--tick-ink: var(--down-text);
+	}
+
+	.last[data-tick][data-tick-phase='0'] {
+		animation: headline-tick-a var(--dur-tick) var(--ease);
+	}
+
+	.last[data-tick][data-tick-phase='1'] {
+		animation: headline-tick-b var(--dur-tick) var(--ease);
 	}
 
 	/* The pill and the points are one unit: never parted across a line. */

@@ -1231,6 +1231,14 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-12-29 — Directional tick flash restored on live terminal headline price**
+  (`QuoteHeader.svelte`, `NumberFlow.svelte`, `terminal/[[symbol]]/+page.svelte`).
+  Restored the directional tick-flash wash (`headline-tick-a`/`headline-tick-b`
+  alternating on `data-tick-phase`) on `QuoteHeader`'s headline spot price so
+  live ticks pair colour feedback with `NumberFlow`'s rolling digit reels
+  without remounting. Kept the PR #543 chart-hover fix intact: the headline
+  price stays strictly pinned to current spot (`q.last`) while hovering
+  `PriceChart`, leaving hovered OHLC inspection to `Toolbar`.
 - **2026-12-29 — Terminal headline price pinned to spot with rolling-only live updates**
   (`QuoteHeader.svelte`, `NumberFlow.svelte`, `terminal/[[symbol]]/+page.svelte`).
   The terminal's big headline price in `QuoteHeader` now reflects only the
