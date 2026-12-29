@@ -55,13 +55,25 @@ class IndexFundsState {
 	/** The section has nothing at all to draw: the poll failed and no fund is priced. */
 	failed = $derived(live.status === 'error' && INDEX_FUNDS.every((f) => live.get(f.symbol) === undefined));
 
-	/** Puts the four on the poll under `owner`, with `extra` symbols beside them. */
-	hold(owner: string, extra: string[] = []): void {
-		live.hold(owner, [...INDEX_SYMBOLS, ...extra]);
+	/**
+	 * Puts the four index funds on the feed under `owner`, with `extra` symbols
+	 * beside them. When `options.hot` is set, only the four index funds join the
+	 * server's 4-second hot lane; `extra` stays subscribed for push without
+	 * spending hot-lane slots.
+	 */
+	hold(owner: string, extra: string[] = [], options?: { hot?: boolean }): void {
+		if (options?.hot && extra.length) {
+			live.hold(owner, INDEX_SYMBOLS, { hot: true });
+			live.hold(`${owner}:extra`, extra);
+			return;
+		}
+		live.release(`${owner}:extra`);
+		live.hold(owner, [...INDEX_SYMBOLS, ...extra], options);
 	}
 
 	release(owner: string): void {
 		live.release(owner);
+		live.release(`${owner}:extra`);
 	}
 }
 

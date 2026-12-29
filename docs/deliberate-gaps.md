@@ -7,9 +7,10 @@
 - **Meridian draws its own chart**: one line of closing prices in plain SVG,
   with no charting library — nothing to license or credit. It reads the same
   `/api/bars` as the toolbar's readout and the checks, so the sentence cannot
-  contradict the picture above it. `domain/chart.ts` folds the 20-second price
-  into the last bar once, while Nasdaq's market status says the market is
-  open, and the page hands that one result to both the chart and the readout.
+  contradict the picture above it. `domain/chart.ts` folds the live streamed
+  price (4 s hot lane in the regular session, or 20 s REST fallback) into the
+  last bar once, while Nasdaq's market status says the market is open, and the
+  page hands that one result to both the chart and the readout.
   On the daily ranges it also draws the evidence three checks read (#205):
   the 20-day and 200-day means, toggled in the toolbar by chips showing the
   board rows' figures, each reported print as a rule and an "E" badge whose
@@ -151,8 +152,11 @@
   driver has no Replay button.
 - **The terminal's headline price and day move are Nasdaq's, through the
   price store, and the regular session's at every hour**, as the map's colours
-  are. During the session they are the store's latest sweep of Nasdaq's batch
-  quote — up to 20 s old for a fast-tier name, five minutes for the rest.
+  are. During the session they stream over `GET /api/stream` from the store's
+  latest sweep of Nasdaq's batch quote — every 4 s on the bounded hot lane for
+  the open terminal symbol and TopBar index funds, every 25 s for background
+  fast-tier names, and every five minutes for the rest (with 20 s REST
+  fallback if the stream drops).
   Before the open, after the close, overnight, on weekends and on holidays
   they are the last regular close and its move from the close before it, by
   the map's dated join (`domain/priceStore.ts` `headline`). The rail and the

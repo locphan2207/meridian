@@ -25,10 +25,12 @@ comes from a public source that charges nothing and asks for no account:
 | **The GDELT Project** | More coverage in the News tab beside Nasdaq's wire: headlines from a strict list of business, trade and general outlets, tagged to the companies they name, collected every fifteen minutes from GDELT's Global Knowledge Graph files and kept fourteen days. Headline, link, outlet and time only — the row opens the publisher. Free for any use with a citation and a link to [gdeltproject.org](https://www.gdeltproject.org/), which the tab carries |
 | **TradingView** | Nothing by default — Meridian draws the price chart itself, in plain SVG, from Nasdaq's bars. `PUBLIC_TRADINGVIEW_CHART=on` swaps in their embedded widget, which fetches its own history |
 
-Prices refresh every 20 seconds — a slower feed, not a fake one. There is no
-streaming option: the Finnhub websocket that used to provide one was removed,
-because its free plan is personal-use only and its key had to ship to every
-browser.
+Prices stream over Server-Sent Events (`GET /api/stream`) with automatic
+fallback to 20-second `/api/snapshots` polling: the open terminal symbol and
+TopBar index funds refresh on a bounded 4-second server hot lane during the
+regular session, while background watchlist rows push as the server's 25-second
+fast and 5-minute slow sweeps land. Everything terminates on our own server so
+no third-party API key ever ships to browsers.
 
 ## Why there is a server
 
@@ -157,10 +159,11 @@ right, in rough order of how much they mattered:
 The design handoff asks for a simulated-data disclosure "until real data is
 wired". It is wired, so nothing says `SIMULATED DATA`. What is disclosed instead
 is **how current** each price is, beside it: the terminal header's line under
-the headline gives the price's time on your own clock and how often its tier is
-repriced ("As of 11:32:05 AM PST · refreshes every 20s"), or which session's
-close it is outside the session; a slow-tier watchlist row shows its time. A
-failed refresh raises the stale banner, whose tooltip carries the reason.
+the headline gives the price's time on your own clock and its effective cadence
+("As of 11:32:05 AM PST · refreshes every 4s" while hot, or "refreshes every
+25s" / "every 5 min" by background tier), or which session's close it is
+outside the session; a slow-tier watchlist row shows its time. A failed refresh
+raises the stale banner, whose tooltip carries the reason.
 
 Per-field marks moved the same way. The dotted underline that meant "this figure
 is simulated" now means "this figure is real but not current" — a short-interest
