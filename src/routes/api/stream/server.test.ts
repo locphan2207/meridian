@@ -1,0 +1,270 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ApiPriceTick } from '$lib/data/api';
+import { STREAM_COALESCE_MS, STREAM_HEARTBEAT_MS } from '$lib/domain/priceStream';
+import { PriceStore, setPriceStore, type StoreDeps } from '$lib/server/prices';
+import { GET, _MAX_STREAMS_PER_IP, _resetStreamCountsForTest } from './+server';
+
+const decoder = new TextDecoder();
+
+function makeStore(
+	quotes: Record<string, { px: number; pct: number; change?: number; volume?: number }>,
+	overrides: Partial<StoreDeps> = {}
+) {
+	const liveQuotes = { ...quotes };
+	const deps: StoreDeps = {
+		roster: async () => Object.keys(liveQuotes).filter((s) => s !== 'SPY'),
+		members: async () => ['BRK/B'],
+		funds: ['SPY'],
+		quoteBatch: async (asked) =>
+			asked
+				.filter((a) => liveQuotes[a.symbol])
+				.map((a) => ({
+					symbol: a.symbol,
+					...liveQuotes[a.symbol],
+					session: 'regular' as const
+				})),
+		assetClass: async () => 'stocks',
+		join: async () => ({ screened: () => undefined }),
+		refusal: () => undefined,
+		refuses: () => false,
+		now: () => Date.now(),
+		clock: () => ({ weekday: 3, minutes: 11 * 60 }),
+		log: () => {},
+		...overrides
+	};
+	const store = new PriceStore(
+		{ hotMs: 4_000, fastMs: 25_000, slowMs: 300_000, outsideMs: 0, share: 1 },
+		deps
+	);
+	return { store, liveQuotes };
+}
+
+interface CallOpts {
+	query?: string;
+	ip?: string | (() => string);
+	signal?: AbortSignal;
+}
+
+function callGet(opts: CallOpts = {}): Promise<Response> {
+	const url = new URL(`https://meridianstock.app/api/stream${opts.query ? `?${opts.query}` : ''}`);
+	const request = new Request(url, { method: 'GET', signal: opts.signal });
+	const event = {
+		request,
+		url,
+		getClientAddress:
+			typeof opts.ip === 'function' ? opts.ip : () => opts.ip ?? '203.0.113.10'
+	} as unknown as Parameters<typeof GET>[0];
+	return Promise.resolve(GET(event));
+}
+
+async function readChunk(reader: ReadableStreamDefaultReader<Uint8Array>): Promise<string | null> {
+	const { done, value } = await reader.read();
+	if (done || !value) return null;
+	return decoder.decode(value);
+}
+
+beforeEach(() => {
+	_resetStreamCountsForTest();
+	setPriceStore(undefined);
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+	_resetStreamCountsForTest();
+	setPriceStore(undefined);
+});
+
+describe('GET /api/stream', () => {
+	it('rejects missing, malformed, oversized, or non-subset hot queries with 404 JSON', async () => {
+		const eightyOne = Array.from({ length: 81 }, (_, i) => {
+			const a = String.fromCharCode(65 + Math.floor(i / 26));
+			const b = String.fromCharCode(65 + (i % 26));
+			return `${a}${b}`;
+		}).join(',');
+		const ten = 'AA,BB,CC,DD,EE,FF,GG,HH,II,JJ';
+		const nineHot = 'AA,BB,CC,DD,EE,FF,GG,HH,II';
+
+		for (const query of [
+			'',
+			'symbols=',
+			'symbols=BAD!!',
+			'symbols=NVDA&hot=SPY',
+			`symbols=${eightyOne}`,
+			`symbols=${ten}&hot=${nineHot}`
+		]) {
+			const res = await callGet({ query });
+			expect(res.status, `query=${query}`).toBe(404);
+			const body = await res.json();
+			expect(typeof body.error).toBe('string');
+		}
+	});
+
+	it('returns SSE headers and immediately pushes initial seed ticks with hot refreshMs', async () => {
+		const { store } = makeStore({
+			NVDA: { px: 140.5, pct: 2.1, change: 2.89, volume: 20_000_000 },
+			SPY: { px: 600, pct: 0.5, change: 3, volume: 40_000_000 },
+			'BRK/B': { px: 500, pct: 1, change: 5, volume: 1_000_000 }
+		});
+		await store.sweep('fast');
+		setPriceStore(store);
+
+		const res = await callGet({ query: 'symbols=NVDA,SPY,BRK.B&hot=NVDA,SPY' });
+		expect(res.status).toBe(200);
+		expect(res.headers.get('content-type')).toBe('text/event-stream; charset=utf-8');
+		expect(res.headers.get('cache-control')).toBe('private, no-cache, no-store, no-transform');
+		expect(res.headers.get('x-accel-buffering')).toBe('no');
+
+		// Hot pool is registered immediately on connect.
+		expect(store.status().hot.pool).toBe(2);
+
+		const reader = res.body!.getReader();
+		const first = await readChunk(reader);
+		expect(first).toMatch(/^event: tick\ndata: \[.*\]\n\n$/);
+		const ticks = JSON.parse(first!.split('\n')[1].slice('data: '.length)) as ApiPriceTick[];
+		expect(ticks.map((t) => [t.symbol, t.px, t.refreshMs])).toEqual([
+			['NVDA', 140.5, 4_000],
+			['SPY', 600, 4_000],
+			['BRK.B', 500, 25_000]
+		]);
+
+		await reader.cancel();
+		expect(store.status().hot.pool).toBe(0);
+	});
+
+	it('flushes SSE headers immediately with a keepalive comment when no requested symbols are held yet', async () => {
+		const { store } = makeStore({});
+		await store.sweep('fast');
+		setPriceStore(store);
+
+		const res = await callGet({ query: 'symbols=ZZZZ' });
+		expect(res.status).toBe(200);
+		expect(res.headers.get('content-type')).toBe('text/event-stream; charset=utf-8');
+
+		const reader = res.body!.getReader();
+		const first = await readChunk(reader);
+		expect(first).toBe(': ping\n\n');
+		await reader.cancel();
+	});
+
+	it('coalesces burst updates within 500 ms (latest per symbol wins) and sends 20 s heartbeats', async () => {
+		const { store, liveQuotes } = makeStore({
+			NVDA: { px: 140, pct: 1, change: 1.4 },
+			SPY: { px: 600, pct: 0.5, change: 3 }
+		});
+		await store.sweep('fast');
+		setPriceStore(store);
+
+		vi.useFakeTimers();
+		vi.advanceTimersByTime(1_000);
+
+		const res = await callGet({ query: 'symbols=NVDA,SPY&hot=NVDA,SPY' });
+		const reader = res.body!.getReader();
+
+		// Drain initial seed frame.
+		const seed = await readChunk(reader);
+		expect(seed).toContain('"symbol":"NVDA"');
+
+		// Trigger two hot updates within the 500 ms coalesce window:
+		// NVDA moves twice (141 then 142), SPY moves once (601).
+		liveQuotes.NVDA = { px: 141, pct: 1.7, change: 2.4 };
+		await store.sweepHot();
+		vi.advanceTimersByTime(200);
+		liveQuotes.NVDA = { px: 142, pct: 2.4, change: 3.4 };
+		liveQuotes.SPY = { px: 601, pct: 0.67, change: 4 };
+		await store.sweepHot();
+
+		// Still inside the 500 ms window -> advance remaining 300 ms to flush one coalesced frame.
+		const nextFramePromise = readChunk(reader);
+		vi.advanceTimersByTime(STREAM_COALESCE_MS - 200);
+		const coalesced = await nextFramePromise;
+		expect(coalesced).toMatch(/^event: tick\n/);
+		const ticks = JSON.parse(coalesced!.split('\n')[1].slice('data: '.length)) as ApiPriceTick[];
+		expect(ticks).toHaveLength(2);
+		expect(ticks.find((t) => t.symbol === 'NVDA')?.px).toBe(142);
+		expect(ticks.find((t) => t.symbol === 'SPY')?.px).toBe(601);
+
+		// Advance to the 20 s heartbeat.
+		const pingPromise = readChunk(reader);
+		vi.advanceTimersByTime(STREAM_HEARTBEAT_MS);
+		expect(await pingPromise).toBe(': ping\n\n');
+
+		await reader.cancel();
+	});
+
+	it('enforces per-IP stream cap (429), isolates other IPs, tolerates getClientAddress errors, and releases slots on abort/cancel', async () => {
+		const { store } = makeStore({ NVDA: { px: 140, pct: 1 } });
+		await store.sweep('fast');
+		setPriceStore(store);
+
+		const open: { res: Response; ac: AbortController }[] = [];
+		for (let i = 0; i < _MAX_STREAMS_PER_IP; i++) {
+			const ac = new AbortController();
+			const res = await callGet({ query: 'symbols=NVDA&hot=NVDA', ip: '198.51.100.5', signal: ac.signal });
+			expect(res.status).toBe(200);
+			open.push({ res, ac });
+		}
+
+		// 13th stream from same IP is rejected with 429 rate_limited.
+		const limited = await callGet({ query: 'symbols=NVDA&hot=NVDA', ip: '198.51.100.5' });
+		expect(limited.status).toBe(429);
+		expect(limited.headers.get('cache-control')).toBe('no-store');
+		expect(await limited.json()).toEqual({ error: 'too many open streams', code: 'rate_limited' });
+
+		// A different IP is still allowed.
+		const other = await callGet({ query: 'symbols=NVDA', ip: '198.51.100.99' });
+		expect(other.status).toBe(200);
+		await other.body!.cancel();
+
+		// Missing / throwing getClientAddress falls back cleanly to 'unknown'.
+		const fallback = await callGet({
+			query: 'symbols=NVDA',
+			ip: () => {
+				throw new Error('no client address');
+			}
+		});
+		expect(fallback.status).toBe(200);
+		await fallback.body!.cancel();
+
+		// Aborting one stream (and also cancelling its body — idempotent) frees exactly one slot.
+		open[0].ac.abort();
+		await open[0].res.body!.cancel().catch(() => {});
+
+		const replacement = await callGet({ query: 'symbols=NVDA&hot=NVDA', ip: '198.51.100.5' });
+		expect(replacement.status).toBe(200);
+		const stillLimited = await callGet({ query: 'symbols=NVDA', ip: '198.51.100.5' });
+		expect(stillLimited.status).toBe(429);
+
+		// Clean up all remaining streams and verify hot pool returns to 0.
+		await replacement.body!.cancel();
+		for (const item of open.slice(1)) {
+			item.ac.abort();
+			await item.res.body!.cancel().catch(() => {});
+		}
+		expect(store.status().hot.pool).toBe(0);
+	});
+
+	it('releases the per-IP slot and does not subscribe if the client aborts while waiting for prices.ready()', async () => {
+		const { store } = makeStore({ NVDA: { px: 140, pct: 1 } });
+		// Note: fast sweep has NOT run yet, so store.ready() is still pending.
+		setPriceStore(store);
+
+		const ac = new AbortController();
+		const pendingReq = callGet({ query: 'symbols=NVDA&hot=NVDA', ip: '198.51.100.77', signal: ac.signal });
+		await Promise.resolve();
+		ac.abort();
+
+		const abortedRes = await pendingReq;
+		expect(abortedRes.status).toBe(499);
+		expect(store.status().hot.pool).toBe(0);
+
+		// Now finish boot and verify all MAX_STREAMS_PER_IP slots are still free for that IP.
+		await store.sweep('fast');
+		const streams: Response[] = [];
+		for (let i = 0; i < _MAX_STREAMS_PER_IP; i++) {
+			const res = await callGet({ query: 'symbols=NVDA', ip: '198.51.100.77' });
+			expect(res.status).toBe(200);
+			streams.push(res);
+		}
+		for (const res of streams) await res.body!.cancel();
+	});
+});

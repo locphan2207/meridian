@@ -30,13 +30,17 @@
  *   `undefined` means never priced — absent, not zero. Accepts `BRK.B` or
  *   `BRK/B`.
  * - `prices(symbols)` → `Map` of the same, leaving out what is not held.
+ * - `ticksFor(symbols)` → `ApiPriceTick[]` for symbols currently held, dot-spelled,
+ *   with split-day close moves and effective hot cadence applied.
+ * - `subscribe({ symbols, hot, onTick })` → registers an in-memory tick listener
+ *   and ref-counts `hot` symbols into the bounded 4-second regular-session hot
+ *   lane; returns an idempotent unsubscribe function.
  * - `ready()` → resolves once the fast tier's first sweep has finished,
  *   whatever it answered, so a read right after boot can wait for the store
  *   rather than meet an empty one. It never rejects.
- * - `status()` → how many are held, and per tier: size, cadence, next due,
- *   and the last sweep's start, duration, batches, priced, unanswered, failed
- *   and refused counts; the roster's and the join's times; and a gate refusal
- *   in force.
+ * - `status()` → how many are held, per tier (`fast`/`slow`) status, `hot` lane
+ *   status (`pool`, `cadenceMs`, `sweeps`, `running`, `last`), the roster's and
+ *   the join's times, and a gate refusal in force.
  * - `promote(symbol)` → called by `GET /api/bars/[symbol]`, see below.
  * - `start()` → idempotent; `hooks.server.ts` calls it once at boot.
  *
@@ -47,7 +51,8 @@
  *
  * ## Configuration
  *
- * `PRICE_STORE_FAST_MS` (20 s), `PRICE_STORE_SLOW_MS` (5 min),
+ * `PRICE_STORE_HOT_MS` (4 s, regular session only when SSE hot symbols are
+ * subscribed), `PRICE_STORE_FAST_MS` (25 s), `PRICE_STORE_SLOW_MS` (5 min),
  * `PRICE_STORE_OUTSIDE_MS` (0: outside the session, capture the close once and
  * rest — once the capture holds the last session's closes by Nasdaq's
  * calendar and gives most names a move; one that holds another session's, or
@@ -55,27 +60,29 @@
  * `domain/lastSession.ts` `captureSettled`) and `PRICE_STORE_GATE_SHARE` (0.5, the share of the Nasdaq gate the
  * sweeps may use). A value that does not parse is logged, naming the
  * variable, and its default is used: the store always runs.
- * One log line a sweep — tier, duration, priced, failed, refused — never one a
- * symbol.
+ * One log line a fast/slow sweep — tier, duration, priced, failed, refused —
+ * never one a symbol and never one per normal 4-second hot tick.
  *
  * ## Tests never sweep
  *
  * The process's store is built from the live sources on first use, except
  * under Vitest, where none is built: `price()` answers nothing, `promote()`
- * and `start()` do nothing, and a suite that needs a store installs one over
- * fake sources with `setPriceStore()` — the seam `accounts/drivers.ts` and
- * `history/drivers.ts` use.
+ * and `start()` do nothing, `ticksFor()` returns `[]`, `subscribe()` returns a
+ * no-op, and a suite that needs a store installs one over fake sources with
+ * `setPriceStore()` — the seam `accounts/drivers.ts` and `history/drivers.ts`
+ * use.
  *
  * ## Sharing the gate
  *
  * Every sweep request goes through Nasdaq's one gate (`http.ts`), and on top
  * of it through the store's own lane: `share` of the gate's pace and of its
- * slots (five starts a second, four in flight, at the default half), fast
- * batches ahead of slow ones. The other half is the readers'; the design
- * measured a full sweep at half the gate clean. When the gate is cooling down
- * after a `403`/`429` the sweep's remaining batches fail at once without being
- * sent, the sweep counts them `refused`, every held price stays with its time,
- * and no tier sweeps again until the cool-down ends.
+ * slots (five starts a second, four in flight, at the default half), hot and
+ * priming batches at priority 0, fast batches at priority 1, slow batches at
+ * priority 2. The other half is the readers'; the design measured a full sweep
+ * at half the gate clean. When the gate is cooling down after a `403`/`429`
+ * the sweep's remaining batches fail at once without being sent, the sweep
+ * counts them `refused`, every held price stays with its time, and no tier
+ * sweeps again until the cool-down ends.
  *
  * ## Promotion: which symbol is open in a terminal
  *
@@ -91,8 +98,15 @@
  * hold yet is priced at once in a one-batch read rather than at the next sweep.
  */
 
+import type { ApiPriceTick } from '$lib/data/api';
 import { easternOf } from '$lib/domain/intraday';
 import { captureSettled, lastSessionDate, screenerBasis } from '$lib/domain/lastSession';
+import {
+	HOT_MAX,
+	effectiveHotCadenceMs,
+	planHotTick,
+	tickChanged
+} from '$lib/domain/priceStream';
 import {
 	FAST_TOP,
 	RESETTLE_MS,
@@ -126,6 +140,8 @@ import * as ssga from './sources/ssga';
 /* ---- Configuration ------------------------------------------------------ */
 
 export interface StoreConfig {
+	/** Regular-session hot-lane cadence for actively viewed/tape SSE symbols, ms. */
+	hotMs: number;
 	fastMs: number;
 	slowMs: number;
 	/** 0: outside the session, capture the close once and rest. */
@@ -135,7 +151,8 @@ export interface StoreConfig {
 }
 
 export const DEFAULTS: StoreConfig = {
-	fastMs: 20_000,
+	hotMs: 4_000,
+	fastMs: 25_000,
 	slowMs: 5 * 60_000,
 	outsideMs: 0,
 	share: 0.5
@@ -181,6 +198,7 @@ export function storeConfig(
 			);
 	}
 	return {
+		hotMs: ms('PRICE_STORE_HOT_MS', DEFAULTS.hotMs, (n) => n >= 2_000, 'a whole number of ms ≥ 2000'),
 		fastMs: ms('PRICE_STORE_FAST_MS', DEFAULTS.fastMs, (n) => n >= 5_000, 'a whole number of ms ≥ 5000'),
 		slowMs: ms('PRICE_STORE_SLOW_MS', DEFAULTS.slowMs, (n) => n >= 5_000, 'a whole number of ms ≥ 5000'),
 		outsideMs: ms(
@@ -268,9 +286,10 @@ export interface StoredPrice extends Headline {
 	ageMs: number;
 	tier: Tier;
 	/**
-	 * The tier's sweep interval, ms — `PRICE_STORE_FAST_MS` or `_SLOW_MS` as
-	 * this process parsed them — so the terminal's "refreshes every" line is
-	 * the store's own cadence and cannot drift from it.
+	 * The effective sweep interval, ms — `effectiveHotCadenceMs` while hot in
+	 * the regular session, else `PRICE_STORE_FAST_MS` or `_SLOW_MS` as this
+	 * process parsed them — so the terminal's "refreshes every" line is the
+	 * store's own cadence and cannot drift from it.
 	 */
 	cadenceMs: number;
 	/** Its tier's last sweep did not reprice it, or the sweeps have stopped. */
@@ -304,6 +323,36 @@ export interface SweepReport {
 	settled?: boolean;
 }
 
+export interface HotSweepReport {
+	startedAt: number;
+	ms: number;
+	batches: number;
+	priced: number;
+	unanswered: number;
+	failed: number;
+	refused: number;
+	session?: TapeSession;
+	firstFailure?: string;
+}
+
+export interface HotStatus {
+	pool: number;
+	cadenceMs: number;
+	sweeps: number;
+	running: boolean;
+	last?: HotSweepReport;
+}
+
+export interface PriceSubscription {
+	symbols: readonly string[];
+	hot?: readonly string[];
+	onTick: (ticks: ApiPriceTick[]) => void;
+}
+
+interface Subscriber {
+	onTick: (ticks: ApiPriceTick[]) => void;
+}
+
 export interface TierStatus {
 	size: number;
 	cadenceMs: number;
@@ -318,6 +367,7 @@ export interface StoreStatus {
 	held: number;
 	live: boolean;
 	tiers: Record<Tier, TierStatus>;
+	hot: HotStatus;
 	promoted: string[];
 	roster?: { at: number; size: number; members: number; error?: string };
 	join?: { at: number; basis?: string; date?: string; last?: string; error?: string };
@@ -345,6 +395,24 @@ export interface StoreDeps {
 }
 
 const spell = (symbol: string) => symbol.trim().toUpperCase().replace('.', '/');
+const round4 = (n: number) => Math.round(n * 10_000) / 10_000 + 0;
+
+function tickOf(p: StoredPrice): ApiPriceTick {
+	const rawPrev = p.change === undefined ? undefined : round4(p.px - p.change);
+	const prevClose = rawPrev !== undefined && Number.isFinite(rawPrev) && rawPrev > 0 ? rawPrev : undefined;
+	const tick: ApiPriceTick = {
+		symbol: p.symbol.replace('/', '.'),
+		px: p.px,
+		basis: p.basis,
+		at: p.at
+	};
+	if (p.pct !== undefined) tick.pct = p.pct;
+	if (prevClose !== undefined) tick.prevClose = prevClose;
+	if (p.volume !== undefined) tick.volume = p.volume;
+	if (p.basis === 'close' && p.closeDate !== undefined) tick.closeDate = p.closeDate;
+	if (p.basis === 'live') tick.refreshMs = p.cadenceMs;
+	return tick;
+}
 
 export class PriceStore {
 	readonly #held = new Map<string, Entry>();
@@ -358,6 +426,16 @@ export class PriceStore {
 	readonly #klass = new Map<string, nasdaq.AssetClass>();
 	readonly #noted = new Map<string, number>();
 	readonly #priming = new Set<string>();
+	readonly #listeners = new Map<string, Set<Subscriber>>();
+	readonly #hotCounts = new Map<string, number>();
+	readonly #hotCheckedAt = new Map<string, number>();
+	readonly #lastTick = new Map<string, ApiPriceTick>();
+	#hotRunning: Promise<HotSweepReport> | undefined;
+	readonly #hotState: {
+		lastStart?: number;
+		sweeps: number;
+		last?: HotSweepReport;
+	} = { sweeps: 0 };
 	readonly #running: Partial<Record<Tier, Promise<SweepReport>>> = {};
 	readonly #state: Record<
 		Tier,
@@ -402,20 +480,26 @@ export class PriceStore {
 		const now = this.deps.now();
 		const tier = this.#tierOf(key);
 		const s = this.#state[tier];
+		const live = this.#live(now);
+		const tierCadenceMs = this.#cadence(tier);
+		const cadenceMs =
+			h.basis === 'live' && live && this.#hotCounts.has(key)
+				? effectiveHotCadenceMs(this.#hotCounts.size, this.config.hotMs, HOT_MAX)
+				: tierCadenceMs;
 		return {
 			...h,
 			symbol: key,
 			at: entry.at,
 			ageMs: now - entry.at,
 			tier,
-			cadenceMs: this.#cadence(tier),
+			cadenceMs,
 			...(h.basis === 'live' && entry.volume !== undefined ? { volume: entry.volume } : {}),
 			stale: isStale(
 				entry.at,
 				{
 					lastSweepStart: s.lastCompleteStart,
-					cadenceMs: this.#cadence(tier),
-					live: this.#live(now)
+					cadenceMs: tierCadenceMs,
+					live
 				},
 				now
 			)
@@ -429,6 +513,117 @@ export class PriceStore {
 			if (p) out.set(s, p);
 		}
 		return out;
+	}
+
+	/** Current ticks for symbols already held, dot-spelled, with split-day moves applied. */
+	ticksFor(symbols: readonly string[]): ApiPriceTick[] {
+		const out: ApiPriceTick[] = [];
+		const seen = new Set<string>();
+		for (const s of symbols) {
+			const key = spell(s);
+			if (!key || seen.has(key)) continue;
+			seen.add(key);
+			const tick = this.#buildTick(key);
+			if (tick) out.push(tick);
+		}
+		return out;
+	}
+
+	/**
+	 * Subscribes to changed ticks for `symbols` and ref-counts `hot` symbols
+	 * into the bounded 4-second regular-session hot pool. Returns an idempotent
+	 * unsubscribe function.
+	 */
+	subscribe(opts: PriceSubscription): () => void {
+		const symSet = new Set<string>();
+		for (const s of opts.symbols) {
+			const key = spell(s);
+			if (key) symSet.add(key);
+		}
+		const hotSet = new Set<string>();
+		for (const s of opts.hot ?? []) {
+			const key = spell(s);
+			if (key) hotSet.add(key);
+		}
+
+		const sub: Subscriber = { onTick: opts.onTick };
+
+		// Register hot ref-counts first so initial #lastTick seeds reflect hot cadenceMs.
+		for (const key of hotSet) {
+			this.#hotCounts.set(key, (this.#hotCounts.get(key) ?? 0) + 1);
+			if (!this.#held.has(key) && !this.#priming.has(key)) void this.#prime(key);
+		}
+
+		for (const key of symSet) {
+			let set = this.#listeners.get(key);
+			if (!set) {
+				set = new Set<Subscriber>();
+				this.#listeners.set(key, set);
+			}
+			set.add(sub);
+			if (!this.#lastTick.has(key)) {
+				const current = this.#buildTick(key);
+				if (current) this.#lastTick.set(key, current);
+			}
+		}
+
+		let active = true;
+		return () => {
+			if (!active) return;
+			active = false;
+			for (const key of symSet) {
+				const set = this.#listeners.get(key);
+				if (!set) continue;
+				set.delete(sub);
+				if (set.size === 0) {
+					this.#listeners.delete(key);
+					this.#lastTick.delete(key);
+				}
+			}
+			for (const key of hotSet) {
+				const next = (this.#hotCounts.get(key) ?? 0) - 1;
+				if (next <= 0) {
+					this.#hotCounts.delete(key);
+					this.#hotCheckedAt.delete(key);
+				} else {
+					this.#hotCounts.set(key, next);
+				}
+			}
+		};
+	}
+
+	#buildTick(key: string): ApiPriceTick | undefined {
+		const p = onSplitDay(this.price(key));
+		return p ? tickOf(p) : undefined;
+	}
+
+	#emitFor(symbols: readonly string[]): void {
+		if (this.#listeners.size === 0) return;
+		const bySub = new Map<Subscriber, ApiPriceTick[]>();
+		for (const key of symbols) {
+			const subs = this.#listeners.get(key);
+			if (!subs || subs.size === 0) continue;
+			const next = this.#buildTick(key);
+			if (!next) continue;
+			const prev = this.#lastTick.get(key);
+			if (!tickChanged(prev, next)) continue;
+			this.#lastTick.set(key, next);
+			for (const sub of subs) {
+				let batch = bySub.get(sub);
+				if (!batch) {
+					batch = [];
+					bySub.set(sub, batch);
+				}
+				batch.push(next);
+			}
+		}
+		for (const [sub, ticks] of bySub) {
+			try {
+				sub.onTick(ticks);
+			} catch {
+				// One broken listener must never sink others or abort a sweep.
+			}
+		}
 	}
 
 	status(): StoreStatus {
@@ -446,6 +641,13 @@ export class PriceStore {
 			held: this.#held.size,
 			live: this.#live(now),
 			tiers: { fast: tier('fast'), slow: tier('slow') },
+			hot: {
+				pool: this.#hotCounts.size,
+				cadenceMs: effectiveHotCadenceMs(this.#hotCounts.size, this.config.hotMs, HOT_MAX),
+				sweeps: this.#hotState.sweeps,
+				running: this.#hotRunning !== undefined,
+				last: this.#hotState.last
+			},
 			promoted: this.#promoted(now),
 			roster: this.#rosterInfo,
 			join: this.#joinInfo,
@@ -486,7 +688,7 @@ export class PriceStore {
 		if (!this.#held.has(key) && !this.#priming.has(key)) void this.#prime(key);
 	}
 
-	/** One read for a promoted name the store does not hold yet. */
+	/** One read for a promoted or hot name the store does not hold yet. */
 	async #prime(symbol: string): Promise<void> {
 		this.#priming.add(symbol);
 		try {
@@ -494,6 +696,7 @@ export class PriceStore {
 			if (!klass) return;
 			const result = await this.#read([{ symbol, klass }], 0);
 			merge(this.#held, [result], this.deps.now());
+			if (!('error' in result)) this.#emitFor(result.symbols);
 		} catch {
 			// The next fast sweep will try again.
 		} finally {
@@ -521,7 +724,7 @@ export class PriceStore {
 		this.#timer = setInterval(() => this.tick(), TICK_MS);
 		this.#timer.unref?.();
 		this.deps.log(
-			`[prices] fast every ${this.config.fastMs / 1000}s, slow every ${this.config.slowMs / 1000}s, ` +
+			`[prices] hot every ${this.config.hotMs / 1000}s, fast every ${this.config.fastMs / 1000}s, slow every ${this.config.slowMs / 1000}s, ` +
 				`outside the session ${this.config.outsideMs ? `every ${this.config.outsideMs / 1000}s` : 'once'}, ` +
 				`${GATE_RATE * this.config.share}/s and ${this.#lane.slots} in flight of the Nasdaq gate`
 		);
@@ -533,14 +736,24 @@ export class PriceStore {
 		this.#timer = undefined;
 	}
 
-	/** One look at the clock: starts whichever tier is due. Exposed for tests. */
+	/** One look at the clock: starts whichever lane or tier is due. Exposed for tests. */
 	tick(): void {
 		const now = this.deps.now();
+		if (this.#hotDue(now)) void this.sweepHot().catch(() => {});
 		for (const t of ['fast', 'slow'] as const) {
 			if (this.#running[t]) continue;
 			const due = this.#due(t, now);
 			if (due !== undefined && due <= now) void this.sweep(t).catch(() => {});
 		}
+	}
+
+	#hotDue(now: number): boolean {
+		if (this.#hotRunning !== undefined) return false;
+		if (this.#hotCounts.size === 0) return false;
+		if (!this.#live(now)) return false;
+		const holdUntil = this.deps.refusal()?.until;
+		if (holdUntil !== undefined && holdUntil > now) return false;
+		return this.#hotState.lastStart === undefined || now - this.#hotState.lastStart >= this.config.hotMs;
 	}
 
 	#cadence(t: Tier): number {
@@ -678,6 +891,100 @@ export class PriceStore {
 	}
 
 	/**
+	 * One hot-lane tick, single-flight: sweeps up to `HOT_MAX` (40) active hot
+	 * symbols oldest-checked first in at most two mixed-class batches at
+	 * priority 0. Never splits/retries on failure and obeys `GateClosed`.
+	 */
+	sweepHot(): Promise<HotSweepReport> {
+		if (this.#hotRunning) return this.#hotRunning;
+		const p = this.#sweepHot().finally(() => {
+			this.#hotRunning = undefined;
+		});
+		this.#hotRunning = p;
+		return p;
+	}
+
+	async #sweepHot(): Promise<HotSweepReport> {
+		const startedAt = this.deps.now();
+		const plan = planHotTick([...this.#hotCounts.keys()], this.#hotCheckedAt, this.config.hotMs, HOT_MAX);
+		if (plan.batch.length === 0) {
+			return {
+				startedAt,
+				ms: 0,
+				batches: 0,
+				priced: 0,
+				unanswered: 0,
+				failed: 0,
+				refused: 0
+			};
+		}
+
+		this.#hotState.lastStart = startedAt;
+		const askedItems: { symbol: string; klass: nasdaq.AssetClass }[] = [];
+		for (const s of plan.batch) {
+			const k =
+				this.#klass.get(s) ?? (this.#inRoster.has(s) || this.#memberSet.has(s) ? 'stocks' : undefined);
+			if (!k) {
+				void this.#classOf(s).catch(() => {});
+				continue;
+			}
+			this.#hotCheckedAt.set(s, startedAt);
+			askedItems.push({ symbol: s, klass: k });
+		}
+
+		// Pack mixed asset classes together (`spy|etf` alongside `nvda|stocks`)
+		// so <= 20 hot symbols take 1 request and 21–40 take 2.
+		const groups = batches(askedItems);
+		const report: HotSweepReport = {
+			startedAt,
+			ms: 0,
+			batches: groups.length,
+			priced: 0,
+			unanswered: 0,
+			failed: 0,
+			refused: 0
+		};
+		const sessions: (TapeSession | undefined)[] = [];
+
+		await Promise.all(
+			groups.map(async (asked) => {
+				const result = await this.#read(asked, 0);
+				const count = merge(this.#held, [result], this.deps.now());
+				report.priced += count.priced;
+				report.unanswered += count.unanswered;
+				if ('error' in result) {
+					if (this.#refused(result.error)) report.refused += result.symbols.length;
+					else report.failed += result.symbols.length;
+					report.firstFailure ??= `${result.symbols[0]}…: ${
+						result.error instanceof Error ? result.error.message : String(result.error)
+					}`;
+				} else {
+					for (const q of result.quotes.values()) sessions.push(q.session);
+					this.#emitFor(result.symbols);
+				}
+			})
+		);
+
+		report.ms = this.deps.now() - startedAt;
+		report.session = prevailing(sessions);
+		this.#hotState.sweeps++;
+		this.#hotState.last = report;
+
+		if (report.failed > 0 || report.refused > 0) {
+			const refusal = this.deps.refusal();
+			this.deps.log(
+				`[prices] hot sweep: ${(report.ms / 1000).toFixed(1)}s, ${report.batches} batches, ` +
+					`priced ${report.priced}, unanswered ${report.unanswered}, failed ${report.failed}, refused ${report.refused}` +
+					(report.firstFailure ? `, first failure ${report.firstFailure}` : '') +
+					(refusal
+						? `, gate cooling down until ${new Date(refusal.until).toISOString()} (${refusal.status})`
+						: '')
+			);
+		}
+		return report;
+	}
+
+	/**
 	 * One sweep of a tier, single-flight: a second call while one runs gets
 	 * the running one. Each batch is merged as it lands, stamped with its own
 	 * time, so a slow tier's forty-second sweep does not date its first names
@@ -732,7 +1039,7 @@ export class PriceStore {
 			refused: 0
 		};
 		const sessions: (TapeSession | undefined)[] = [];
-		const priority = t === 'fast' ? 0 : 1;
+		const priority = t === 'fast' ? 1 : 2;
 
 		await Promise.all(
 			groups.map(async (asked) => {
@@ -750,6 +1057,7 @@ export class PriceStore {
 						}`;
 					} else {
 						for (const q of result.quotes.values()) sessions.push(q.session);
+						this.#emitFor(result.symbols);
 					}
 				}
 			})
@@ -975,4 +1283,14 @@ export function status(): StoreStatus | undefined {
 /** A terminal asked `/api/bars` for `symbol`: hold it in the fast tier for ten minutes. */
 export function promote(symbol: string): void {
 	instance()?.promote(symbol);
+}
+
+/** Current held ticks for `symbols` (dot-spelled, split-day adjusted, effective hot cadence). */
+export function ticksFor(symbols: readonly string[]): ApiPriceTick[] {
+	return instance()?.ticksFor(symbols) ?? [];
+}
+
+/** Subscribes to tick changes and ref-counts `hot` symbols; no-op when no store is installed. */
+export function subscribe(opts: PriceSubscription): () => void {
+	return instance()?.subscribe(opts) ?? (() => {});
 }

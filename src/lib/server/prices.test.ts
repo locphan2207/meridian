@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { ApiPriceTick } from '$lib/data/api';
 import { GateClosed } from './gate';
 import { UpstreamError } from './http';
 import { parseWatchlist } from './sources/nasdaq';
@@ -10,15 +11,19 @@ import {
 	promote,
 	ready,
 	setPriceStore,
+	setSplits,
 	status,
 	storeConfig,
+	subscribe,
+	ticksFor,
 	type StoreDeps
 } from './prices';
 
 describe('storeConfig', () => {
 	it('takes the default cadences with nothing set', () => {
 		expect(storeConfig({})).toEqual({
-			fastMs: 20_000,
+			hotMs: 4_000,
+			fastMs: 25_000,
 			slowMs: 300_000,
 			outsideMs: 0,
 			share: 0.5
@@ -28,11 +33,13 @@ describe('storeConfig', () => {
 	it('reads the cadences', () => {
 		expect(
 			storeConfig({
+				PRICE_STORE_HOT_MS: '2000',
 				PRICE_STORE_FAST_MS: '15000',
 				PRICE_STORE_SLOW_MS: '600000',
 				PRICE_STORE_GATE_SHARE: '0.4'
 			})
 		).toMatchObject({
+			hotMs: 2_000,
 			fastMs: 15_000,
 			slowMs: 600_000,
 			share: 0.4
@@ -45,6 +52,7 @@ describe('storeConfig', () => {
 		expect(
 			storeConfig(
 				{
+					PRICE_STORE_HOT_MS: '1500',
 					PRICE_STORE_FAST_MS: '20s',
 					PRICE_STORE_SLOW_MS: '100',
 					PRICE_STORE_GATE_SHARE: '2',
@@ -52,10 +60,13 @@ describe('storeConfig', () => {
 				},
 				warn
 			)
-		).toEqual({ fastMs: 20_000, slowMs: 300_000, outsideMs: 0, share: 0.5 });
-		expect(warnings).toHaveLength(4);
+		).toEqual({ hotMs: 4_000, fastMs: 25_000, slowMs: 300_000, outsideMs: 0, share: 0.5 });
+		expect(warnings).toHaveLength(5);
 		expect(warnings).toContainEqual(
-			expect.stringMatching(/^PRICE_STORE_FAST_MS must be .* not "20s"; using 20000$/)
+			expect.stringMatching(/^PRICE_STORE_HOT_MS must be .* not "1500"; using 4000$/)
+		);
+		expect(warnings).toContainEqual(
+			expect.stringMatching(/^PRICE_STORE_FAST_MS must be .* not "20s"; using 25000$/)
 		);
 		expect(warnings.join('\n')).toMatch(/PRICE_STORE_GATE_SHARE.*"2"/);
 		expect(storeConfig({ PRICE_STORE_OUTSIDE_MS: '0' }, warn).outsideMs).toBe(0);
@@ -123,7 +134,8 @@ function fakes(overrides: Partial<StoreDeps> = {}) {
 }
 
 const config = {
-	fastMs: 20_000,
+	hotMs: 4_000,
+	fastMs: 25_000,
 	slowMs: 300_000,
 	outsideMs: 0,
 	share: 1
@@ -603,4 +615,403 @@ describe('PriceStore in the Night Session (10–11 December 2026)', () => {
 		expect(store.status().tiers.fast.next).not.toBe(report.startedAt + config.fastMs);
 	});
 });
+
+describe('PriceStore hot lane & broadcaster', () => {
+	const runningClock = (from: () => number) => {
+		const t0 = Date.now();
+		return () => from() + (Date.now() - t0);
+	};
+
+	afterEach(() => {
+		setPriceStore(undefined);
+		setSplits([]);
+	});
+
+	it('packs mixed-class hot symbols into <= 2 requests (1 for <=20, 2 for 21–40)', async () => {
+		const f = fakes({
+			funds: ['SPY', 'QQQ', 'DIA', 'IWM'],
+			roster: async () => Array.from({ length: 40 }, (_, i) => `S${i}`)
+		});
+		const store = new PriceStore({ ...config }, f.deps);
+		await store.sweep('fast');
+		f.calls.length = 0;
+
+		// 16 stocks + 4 ETFs = 20 mixed-class symbols -> exactly 1 quoteBatch call.
+		const twenty = [...Array.from({ length: 16 }, (_, i) => `S${i}`), 'SPY', 'QQQ', 'DIA', 'IWM'];
+		const unsub20 = store.subscribe({ symbols: twenty, hot: twenty, onTick: () => {} });
+		const r1 = await store.sweepHot();
+		expect(r1).toMatchObject({ batches: 1, priced: 20, failed: 0, refused: 0 });
+		expect(f.calls).toHaveLength(1);
+		expect(f.calls[0]).toHaveLength(20);
+		expect(f.calls[0].some((x) => x.klass === 'etf')).toBe(true);
+		expect(f.calls[0].some((x) => x.klass === 'stocks')).toBe(true);
+		// Normal hot ticks do not spam per-tick logs.
+		expect(f.logs.filter((l) => l.includes('hot sweep'))).toHaveLength(0);
+
+		// Add 10 more stocks (30 total mixed-class) -> exactly 2 quoteBatch calls (20 + 10).
+		f.calls.length = 0;
+		const more10 = Array.from({ length: 10 }, (_, i) => `S${16 + i}`);
+		const unsub10 = store.subscribe({ symbols: more10, hot: more10, onTick: () => {} });
+		const r2 = await store.sweepHot();
+		expect(r2).toMatchObject({ batches: 2, priced: 30, failed: 0, refused: 0 });
+		expect(f.calls).toHaveLength(2);
+		expect(f.calls.map((c) => c.length).sort((a, b) => b - a)).toEqual([20, 10]);
+
+		unsub20();
+		unsub10();
+	});
+
+	it('rotates >40 hot symbols oldest-checked first and updates effective cadenceMs', async () => {
+		let clockNow = Date.UTC(2026, 10, 4, 16, 0, 0);
+		const roster = Array.from({ length: 45 }, (_, i) => `S${String(i).padStart(2, '0')}`);
+		const f = fakes({
+			roster: async () => roster,
+			members: async () => [],
+			funds: [],
+			now: runningClock(() => clockNow)
+		});
+		const store = new PriceStore({ ...config }, f.deps);
+		await store.sweep('fast');
+		f.calls.length = 0;
+
+		const unsubFirst40 = store.subscribe({
+			symbols: roster.slice(0, 40),
+			hot: roster.slice(0, 40),
+			onTick: () => {}
+		});
+		expect(store.price('S00')!.cadenceMs).toBe(4_000);
+		expect(store.ticksFor(['S00'])[0].refreshMs).toBe(4_000);
+		expect(store.status().hot).toMatchObject({ pool: 40, cadenceMs: 4_000 });
+
+		// Crossing HOT_MAX (40 -> 45) bumps effective cadence immediately to 8_000 ms.
+		const unsubExtra5 = store.subscribe({
+			symbols: roster.slice(40),
+			hot: roster.slice(40),
+			onTick: () => {}
+		});
+		expect(store.price('S00')!.cadenceMs).toBe(8_000);
+		expect(store.ticksFor(['S00'])[0].refreshMs).toBe(8_000);
+		expect(store.status().hot).toMatchObject({ pool: 45, cadenceMs: 8_000 });
+
+		// Tick 1: sweeps S00..S39 (40 symbols in 2 batches).
+		clockNow += 5_000;
+		const r1 = await store.sweepHot();
+		expect(r1).toMatchObject({ batches: 2, priced: 40 });
+		const firstSwept = f.calls.flat().map((a) => a.symbol).sort();
+		expect(firstSwept).toEqual(roster.slice(0, 40));
+
+		// Tick 2: rotates to include unchecked S40..S44 first, plus 35 oldest.
+		f.calls.length = 0;
+		clockNow += 5_000;
+		const r2 = await store.sweepHot();
+		expect(r2).toMatchObject({ batches: 2, priced: 40 });
+		const secondSwept = new Set(f.calls.flat().map((a) => a.symbol));
+		for (const s of roster.slice(40)) expect(secondSwept.has(s)).toBe(true);
+
+		// Dropping back to <= 40 restores 4_000 ms; unsubscribing all restores tier cadence (25_000 ms).
+		unsubExtra5();
+		expect(store.price('S00')!.cadenceMs).toBe(4_000);
+		unsubFirst40();
+		expect(store.status().hot.pool).toBe(0);
+		expect(store.price('S00')!.cadenceMs).toBe(25_000);
+	});
+
+	it('sends zero hot requests when idle or outside the regular session', async () => {
+		let nowMs = Date.UTC(2026, 10, 4, 16, 0, 0);
+		let minutes = 11 * 60;
+		const f = fakes({
+			now: runningClock(() => nowMs),
+			clock: () => ({ weekday: 3, minutes })
+		});
+		const store = new PriceStore({ ...config }, f.deps);
+		await store.sweep('fast');
+		await store.sweep('slow');
+		f.calls.length = 0;
+
+		// Idle in session: zero hot requests.
+		nowMs += 5_000;
+		store.tick();
+		await Promise.resolve();
+		expect(store.status().hot.sweeps).toBe(0);
+		expect(f.calls).toHaveLength(0);
+
+		// Outside regular session (18:00 ET) with hot symbols subscribed: zero hot requests.
+		minutes = 18 * 60;
+		const unsub = store.subscribe({ symbols: ['S0', 'SPY'], hot: ['S0', 'SPY'], onTick: () => {} });
+		nowMs += 5_000;
+		store.tick();
+		await Promise.resolve();
+		expect(store.status().hot.sweeps).toBe(0);
+		// Outside session, live is false so cadenceMs stays the tier cadence.
+		expect(store.price('S0')!.cadenceMs).toBe(25_000);
+		unsub();
+	});
+
+	it('ref-counts hot symbols across subscribers, keeps unsubscribe idempotent, and primes unheld hot symbols', async () => {
+		const f = fakes();
+		const store = new PriceStore({ ...config }, f.deps);
+		await store.sweep('fast');
+		f.calls.length = 0;
+
+		const received: ApiPriceTick[][] = [];
+		const u1 = store.subscribe({ symbols: ['S0', 'ARKK'], hot: ['S0', 'ARKK'], onTick: (t) => received.push(t) });
+		const u2 = store.subscribe({ symbols: ['S0'], hot: ['S0'], onTick: () => {} });
+
+		// Wait for #prime('ARKK') to resolve and emit its initial tick.
+		await new Promise((r) => setTimeout(r, 150));
+		expect(store.price('ARKK')).toMatchObject({ px: 100, basis: 'live' });
+		expect(received.flat().map((t) => t.symbol)).toContain('ARKK');
+		expect(store.status().hot.pool).toBe(2);
+
+		// Calling u1 twice must not double-decrement S0.
+		u1();
+		u1();
+		expect(store.status().hot.pool).toBe(1);
+		expect(store.price('S0')!.cadenceMs).toBe(4_000);
+
+		u2();
+		expect(store.status().hot.pool).toBe(0);
+		expect(store.price('S0')!.cadenceMs).toBe(25_000);
+	});
+
+	it('pauses hot sweeps during GateClosed cool-down and never splits hot batches on failure', async () => {
+		let nowMs = Date.UTC(2026, 10, 4, 16, 0, 0);
+		const f = fakes({ now: runningClock(() => nowMs) });
+		const store = new PriceStore({ ...config }, f.deps);
+		await store.sweep('fast');
+		await store.sweep('slow');
+		f.calls.length = 0;
+
+		const unsub = store.subscribe({ symbols: ['S0', 'S1', 'S2', 'S3'], hot: ['S0', 'S1', 'S2', 'S3'], onTick: () => {} });
+
+		// Transient 502 error in hot lane: no split retry (single call).
+		let hotCalls = 0;
+		f.deps.quoteBatch = async (asked) => {
+			hotCalls++;
+			f.calls.push(asked);
+			throw new UpstreamError('nasdaq/watchlist', 502, 'vendor fault');
+		};
+		const failed = await store.sweepHot();
+		expect(hotCalls).toBe(1);
+		expect(failed).toMatchObject({ failed: 4, refused: 0, priced: 0 });
+		expect(f.logs.at(-1)).toMatch(/hot sweep:.*failed 4/);
+
+		// GateClosed refusal pauses tick() hot sweeps until refusal.until.
+		const until = nowMs + 60_000;
+		f.deps.quoteBatch = async () => {
+			hotCalls++;
+			f.refuse({ status: 429, message: 'Too Many Requests', until });
+			throw new GateClosed({ status: 429, message: 'Too Many Requests', until });
+		};
+		const refused = await store.sweepHot();
+		expect(refused).toMatchObject({ refused: 4, failed: 0, priced: 0 });
+
+		const callsBefore = hotCalls;
+		nowMs += 10_000; // still inside cool-down
+		store.tick();
+		await Promise.resolve();
+		expect(hotCalls).toBe(callsBefore);
+
+		// Once cool-down ends, hot sweeps resume.
+		f.refuse(undefined);
+		f.deps.quoteBatch = async (asked) => {
+			hotCalls++;
+			return asked.map((a) => ({ symbol: a.symbol, px: 120, pct: 2, session: 'regular' as const }));
+		};
+		nowMs = until + 1_000;
+		store.tick();
+		await new Promise((r) => setTimeout(r, 50));
+		expect(hotCalls).toBeGreaterThan(callsBefore);
+		unsub();
+	});
+
+	it('broadcasts only changed ticks with dot spelling across hot/fast/slow and session transitions, isolating throwing listeners', async () => {
+		let nowMs = Date.UTC(2026, 10, 4, 16, 0, 0);
+		let minutes = 15 * 60 + 58;
+		let mode: 'live1' | 'live2' | 'close' | 'reopen' = 'live1';
+		const f = fakes({
+			roster: async () => ['S0', 'S1', 'S2'],
+			members: async () => ['BRK/B'],
+			funds: ['SPY'],
+			now: runningClock(() => nowMs),
+			clock: () => ({ weekday: 3, minutes }),
+			quoteBatch: async (asked) =>
+				asked.map((a) => {
+					if (mode === 'live1') {
+						return { symbol: a.symbol, px: 100, pct: 1, change: 1, volume: 1_000, session: 'regular' as const };
+					}
+					if (mode === 'live2') {
+						return {
+							symbol: a.symbol,
+							px: a.symbol === 'BRK/B' ? 505 : 100,
+							pct: a.symbol === 'BRK/B' ? 2 : 1,
+							change: a.symbol === 'BRK/B' ? 10 : 1,
+							volume: a.symbol === 'BRK/B' ? 2_000 : 1_000,
+							session: 'regular' as const
+						};
+					}
+					if (mode === 'close') {
+						return {
+							symbol: a.symbol,
+							px: 510,
+							pct: 1,
+							change: 5,
+							session: 'post' as const,
+							lastClose: 505,
+							closeDate: '2026-11-04',
+							closeMove: 2
+						};
+					}
+					return {
+						symbol: a.symbol,
+						px: 512,
+						pct: 1.3861,
+						change: 7,
+						volume: 50_000,
+						session: 'regular' as const
+					};
+				}),
+			join: async () => ({
+				basis: 'previous',
+				date: '2026-11-04',
+				last: '2026-11-04',
+				screened: (s) => (s === 'BRK/B' ? { close: 495.1 } : { close: 99 })
+			})
+		});
+		const store = new PriceStore({ ...config }, f.deps, 1); // S0 fast, S1 & S2 slow
+		await store.sweep('fast');
+		await store.sweep('slow');
+
+		const seen: ApiPriceTick[][] = [];
+		const slowSeen: ApiPriceTick[][] = [];
+		const uMain = store.subscribe({
+			symbols: ['BRK.B', 'S0'],
+			hot: ['BRK.B'],
+			onTick: (ticks) => seen.push(ticks)
+		});
+		const uBad = store.subscribe({
+			symbols: ['BRK.B'],
+			onTick: () => {
+				throw new Error('broken listener');
+			}
+		});
+		const uSlow = store.subscribe({
+			symbols: ['S2'],
+			onTick: (ticks) => slowSeen.push(ticks)
+		});
+
+		// Initial ticksFor uses dot spelling and reflects hot vs tier refreshMs.
+		const seed = store.ticksFor(['BRK/B', 'S0', 'S2', 'MISSING']);
+		expect(seed.map((t) => [t.symbol, t.refreshMs, t.prevClose])).toEqual([
+			['BRK.B', 4_000, 99],
+			['S0', 25_000, 99],
+			['S2', 300_000, 99]
+		]);
+
+		// Unchanged sweep (same fields, newer `at`): zero emissions.
+		nowMs += 4_000;
+		await store.sweepHot();
+		expect(seen).toHaveLength(0);
+
+		// Changed price on BRK/B: emits dot-spelled BRK.B despite throwing sibling listener.
+		mode = 'live2';
+		nowMs += 4_000;
+		await store.sweepHot();
+		expect(seen).toHaveLength(1);
+		expect(seen[0]).toEqual([
+			expect.objectContaining({
+				symbol: 'BRK.B',
+				px: 505,
+				pct: 2,
+				prevClose: 495,
+				volume: 2_000,
+				basis: 'live',
+				refreshMs: 4_000
+			})
+		]);
+
+		// Live -> close transition on fast/slow sweep clears refreshMs and sets closeDate.
+		mode = 'close';
+		minutes = 16 * 60 + 15;
+		nowMs += 30_000;
+		await store.sweep('fast');
+		await store.sweep('slow');
+		const closedBrk = seen.at(-1)!.find((t) => t.symbol === 'BRK.B')!;
+		expect(closedBrk).toMatchObject({
+			symbol: 'BRK.B',
+			px: 505,
+			basis: 'close',
+			closeDate: '2026-11-04'
+		});
+		expect('refreshMs' in closedBrk).toBe(false);
+		expect(slowSeen.flat().some((t) => t.symbol === 'S2' && t.basis === 'close')).toBe(true);
+
+		// Close -> live transition at next session open restores live basis, new prevClose, volume, refreshMs.
+		mode = 'reopen';
+		minutes = 9 * 60 + 31;
+		nowMs += 60_000;
+		await store.sweep('fast');
+		const reopened = seen.at(-1)!.find((t) => t.symbol === 'BRK.B')!;
+		expect(reopened).toMatchObject({
+			symbol: 'BRK.B',
+			px: 512,
+			prevClose: 505,
+			volume: 50_000,
+			basis: 'live',
+			refreshMs: 4_000
+		});
+		expect('closeDate' in reopened).toBe(false);
+
+		uBad();
+		uMain();
+		uSlow();
+	});
+
+	it('applies split-day adjustment on close ticks in ticksFor and subscribe', async () => {
+		const f = fakes({
+			roster: async () => ['SNDK'],
+			members: async () => [],
+			funds: [],
+			clock: () => ({ weekday: 5, minutes: 18 * 60 }),
+			quoteBatch: async () => [
+				{
+					symbol: 'SNDK',
+					px: 94.395,
+					pct: -87.5,
+					change: -660.765,
+					session: 'post' as const,
+					lastClose: 94.395,
+					closeDate: '2026-11-20'
+				}
+			],
+			join: async () => ({
+				basis: 'previous',
+				date: '2026-11-20',
+				last: '2026-11-20',
+				screened: () => ({ close: 755.16 }) // old-share close (8:1 split -> 94.395)
+			})
+		});
+		setSplits([{ symbol: 'SNDK', date: '2026-11-20', factor: 8, ratio: '8:1' }]);
+		const store = new PriceStore({ ...config }, f.deps);
+		const pushed: ApiPriceTick[][] = [];
+		const unsub = store.subscribe({ symbols: ['SNDK'], onTick: (t) => pushed.push(t) });
+		await store.sweep('fast');
+
+		const [seed] = store.ticksFor(['SNDK']);
+		expect(seed.px).toBe(94.395);
+		expect(seed.pct).toBeCloseTo(0, 6);
+		expect(seed.prevClose).toBeCloseTo(94.395, 4);
+		expect(pushed).toHaveLength(1);
+		expect(pushed[0][0].pct).toBeCloseTo(0, 6);
+		unsub();
+	});
+
+	it('module ticksFor and subscribe are safe no-ops under Vitest without an installed store', () => {
+		setPriceStore(undefined);
+		expect(ticksFor(['AAPL', 'SPY'])).toEqual([]);
+		const unsub = subscribe({ symbols: ['AAPL'], hot: ['AAPL'], onTick: () => {} });
+		expect(() => unsub()).not.toThrow();
+	});
+});
+
 

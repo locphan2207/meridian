@@ -61,7 +61,7 @@ function storeOf(
 		log: () => {}
 	};
 	// The largest listing is fast; the rest are slow.
-	return new PriceStore({ fastMs: 20_000, slowMs: 300_000, outsideMs: 0, share: 1 }, deps, 1);
+	return new PriceStore({ hotMs: 4_000, fastMs: 25_000, slowMs: 300_000, outsideMs: 0, share: 1 }, deps, 1);
 }
 
 beforeEach(() => {
@@ -212,7 +212,7 @@ describe('snapshots, from the price store', () => {
 		expect(rows[1].at - NOW).toBeLessThan(5_000);
 		// Each tier's cadence is the store's own, so the header cannot name another.
 		expect(rows.map((r) => [r.basis, r.refreshMs])).toEqual([
-			['live', 20_000],
+			['live', 25_000],
 			['live', 300_000]
 		]);
 	});
