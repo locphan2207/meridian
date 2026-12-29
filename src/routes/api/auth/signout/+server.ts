@@ -13,6 +13,7 @@
 import { accountFailure, callerOf, signOut } from '$lib/server/accounts';
 import { PREVIEW_COOKIE } from '$lib/domain/plusPreview';
 import { clearView } from '$lib/server/billing/preview';
+import { recordServerEvent } from '$lib/server/metrics';
 import type { RequestHandler } from './$types';
 
 export const prerender = false;
@@ -29,6 +30,9 @@ export const POST: RequestHandler = async (event) => {
 		// The owner's preview state goes with the session; only a browser that
 		// had one is sent the deletion.
 		if (event.cookies.get(PREVIEW_COOKIE) !== undefined) clearView(event.cookies, event.url);
+		if (event.locals.session) {
+			recordServerEvent(event.locals, 'auth.signout');
+		}
 		return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store, private' } });
 	} catch (e) {
 		return accountFailure(e);

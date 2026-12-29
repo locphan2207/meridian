@@ -37,7 +37,7 @@ import { start as startPriceStore } from '$lib/server/prices';
 import { start as startColumnWarmer } from '$lib/server/screen';
 import { loadTargets, start as startScrapeSchedule } from '$lib/server/scrape';
 import { start as loadShortFloat } from '$lib/server/shortFloat';
-import { startMetrics } from '$lib/server/metrics';
+import { recordActiveSession, startMetrics } from '$lib/server/metrics';
 
 /**
  * Once at boot: the price store's sweeps (`$lib/server/prices.ts`), the
@@ -145,6 +145,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 		event.locals.session =
 			event.locals.preview.view.as === 'visitor' ? null : { ...event.locals.session, preview: event.locals.preview.view };
 	}
+
+	recordActiveSession(event.locals);
 
 	// Direct hits to `/plus` when billing is off (#456). Because `+layout.ts`
 	// sets `ssr = false`, SvelteKit does not run `+page.server.ts` on the initial
