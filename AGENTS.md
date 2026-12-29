@@ -38,6 +38,7 @@ Per-module rationale lives in **docblocks next to the code** (start with `domain
 | --- | --- |
 | Architecture, why there is a server, and layering | [docs/architecture.md](docs/architecture.md) |
 | Price store & stored datasets (chatter, GDELT, 5D, congress, screener, scrape) | [docs/data-stores.md](docs/data-stores.md) |
+| Real-time prices, feed licensing, commercial risk & SSE design | [design/realtime-prices.md](design/realtime-prices.md) |
 | Accounts & Meridian Plus billing | [docs/accounts-and-billing.md](docs/accounts-and-billing.md) |
 | Posting to X & recurring UI patterns | [docs/posting-and-ui.md](docs/posting-and-ui.md) |
 | Deliberate gaps & design choices | [docs/deliberate-gaps.md](docs/deliberate-gaps.md) |
