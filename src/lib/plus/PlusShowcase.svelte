@@ -55,6 +55,7 @@
 	import { SHOWCASES, SHOWCASE_ADDRESS, SHOWCASE_CHIP, type ShowcaseIcon, type ShowcaseKey } from '$lib/data/plusShowcase';
 	import { LOCK_BUTTONS, PLANS_HREF, trialHref, type LockAction } from '$lib/domain/plusLock';
 	import { returnFrom } from '$lib/domain/upgrade';
+	import { metrics } from '$lib/state/metrics.svelte';
 	import { offer } from '$lib/state/offer.svelte';
 	import { plus } from '$lib/state/plus.svelte';
 	import { selection } from '$lib/state/selection.svelte';
@@ -100,7 +101,12 @@
 		shown === 'trial' ? trialHref(returnFrom(page.url.pathname, selection.symbol, terminal.tab)) : undefined
 	);
 
-	onMount(() => offer.lockShown());
+	onMount(() => {
+		if (!state && !page.url.pathname.startsWith('/dev/')) {
+			metrics.track('plus.showcase_view');
+		}
+		return offer.lockShown();
+	});
 </script>
 
 <div class="host">

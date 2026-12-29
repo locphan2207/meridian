@@ -147,10 +147,7 @@
 	const filtering = $derived(chamber !== 'all' || party !== 'all' || side !== 'all' || query.trim() !== '');
 
 	function clearFilters() {
-		politicians.chamber = 'all';
-		politicians.party = 'all';
-		politicians.side = 'all';
-		politicians.query = '';
+		politicians.clearFilters();
 	}
 
 	/**
@@ -256,19 +253,20 @@
 								type="search"
 								placeholder="Filter member or state"
 								aria-label="Filter by member, state, or district"
-								bind:value={politicians.query}
+								value={politicians.query}
+								oninput={(e) => politicians.setQuery(e.currentTarget.value)}
 								autocomplete="off"
 							/>
 						</label>
 						<div class="chamber-party" id="chamber-party" class:open={chamberMenu}>
-							<Segmented label="Chamber" options={chamberOptions} value={chamber} onpick={(v) => (politicians.chamber = v)} />
-							<Segmented label="Party" options={partyOptions} value={party} onpick={(v) => (politicians.party = v)} />
+							<Segmented label="Chamber" options={chamberOptions} value={chamber} onpick={(v) => politicians.setChamber(v)} />
+							<Segmented label="Party" options={partyOptions} value={party} onpick={(v) => politicians.setParty(v)} />
 						</div>
 						<div class="trade-filter">
-							<Segmented label="Trade" options={sideOptions} value={side} onpick={(v) => (politicians.side = v)} />
+							<Segmented label="Trade" options={sideOptions} value={side} onpick={(v) => politicians.setSide(v)} />
 						</div>
 						<div class="window-filter">
-							<Segmented label="Window" options={windowOptions} value={window} onpick={(v) => (politicians.window = v)} />
+							<Segmented label="Window" options={windowOptions} value={window} onpick={(v) => politicians.setWindow(v)} />
 						</div>
 						<button
 							type="button"
@@ -301,7 +299,7 @@
 							{#if filtering}
 								<button type="button" class="clear" onclick={clearFilters}>Clear the filters</button>
 							{:else if window !== '90D'}
-								<button type="button" class="clear" onclick={() => (politicians.window = '90D')}>Widen to 90 days</button>
+								<button type="button" class="clear" onclick={() => politicians.setWindow('90D')}>Widen to 90 days</button>
 							{/if}
 						</div>
 					{:else if pending || filtered.length}

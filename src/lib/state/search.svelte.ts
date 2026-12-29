@@ -1,5 +1,6 @@
 import { DEFAULT_RECENTS, RECENTS_KEPT, searchModel, type SearchResult } from '$lib/domain/search';
 import { lookup } from './lookup.svelte';
+import { metrics } from './metrics.svelte';
 import { notes } from './notes.svelte';
 import { universe } from './universe.svelte';
 
@@ -65,9 +66,11 @@ class SearchState {
 	active = $derived<SearchResult | undefined>(this.model.flat[this.cursor]);
 
 	show(adding = false): void {
+		const wasOpen = this.open;
 		this.open = true;
 		this.adding = adding;
 		this.index = 0;
+		if (!wasOpen) metrics.track('search.open');
 		// Headlines are matched locally over a list that has to be fetched
 		// first, so the wire is pulled on open rather than on the first word.
 		lookup.warm();

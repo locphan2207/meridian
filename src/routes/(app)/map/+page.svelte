@@ -24,6 +24,7 @@
 	import { monthDay } from '$lib/domain/format';
 	import { MAP_UNIVERSE } from '$lib/data/api';
 	import { selection } from '$lib/state/selection.svelte';
+	import { metrics } from '$lib/state/metrics.svelte';
 	import { tape } from '$lib/state/tape.svelte';
 	import { viewport } from '$lib/state/viewport.svelte';
 	import ErrorPanel from '$lib/ui/ErrorPanel.svelte';
@@ -213,6 +214,7 @@
 	const fundsIn = $derived(indexFunds.failed || indexFunds.rows.every((f) => !f.pending));
 
 	function onopen(symbol: string) {
+		metrics.track('map.tile_click');
 		selection.select(symbol);
 		goto(`/terminal/${symbol}`);
 	}

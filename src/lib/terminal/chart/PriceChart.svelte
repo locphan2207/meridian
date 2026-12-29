@@ -50,6 +50,7 @@
 	import { num, signed } from '$lib/domain/format';
 	import { notesHref } from '$lib/domain/notesLink';
 	import { isRegularSession } from '$lib/domain/session';
+	import { metrics } from '$lib/state/metrics.svelte';
 	import { tape } from '$lib/state/tape.svelte';
 	import ErrorPanel from '$lib/ui/ErrorPanel.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
@@ -579,8 +580,11 @@
 		const sheet = pinPointer !== 'mouse' || phone.current;
 		openBadge = null;
 		if (selected === pin.key) open = null;
-		else if (pin.notes.length > 1) open = { kind: 'list', scope, key: pin.key, sheet };
-		else open = { kind: 'card', scope, id: pin.notes[0].id, sheet };
+		else {
+			metrics.track('notes.open');
+			if (pin.notes.length > 1) open = { kind: 'list', scope, key: pin.key, sheet };
+			else open = { kind: 'card', scope, id: pin.notes[0].id, sheet };
+		}
 	}
 
 	function step(by: -1 | 1) {
@@ -931,7 +935,15 @@
 			{/each}
 
 			{#if notes && pinSet.earlier}
-				<button type="button" class="earlier target" bind:clientWidth={earlierW} onclick={() => goto(notesHref(symbol))}>
+				<button
+					type="button"
+					class="earlier target"
+					bind:clientWidth={earlierW}
+					onclick={() => {
+						metrics.track('notes.open');
+						goto(notesHref(symbol));
+					}}
+				>
 					{earlierLabel(pinSet.earlier)}
 				</button>
 			{/if}

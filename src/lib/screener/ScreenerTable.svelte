@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import ScreenerRow from './ScreenerRow.svelte';
 	import { live } from '$lib/state/live.svelte';
+	import { metrics } from '$lib/state/metrics.svelte';
 	import { screener } from '$lib/state/screener.svelte';
 	import type { ScreenColumn } from '$lib/data/api';
 	import { mobileActiveColumns, SECTOR_LABEL, SECTOR_NOTE, TODAY_NOTE } from '$lib/domain/marketScreen';
@@ -33,7 +34,10 @@
 	];
 
 	/** The server sorts every match; a click is a new URL. */
-	const sortBy = (key: ScreenColumn) => goto(screener.sortHref(key), { keepFocus: true, noScroll: true });
+	const sortBy = (key: ScreenColumn) => {
+		metrics.track('screener.sort');
+		return goto(screener.sortHref(key), { keepFocus: true, noScroll: true });
+	};
 </script>
 
 <!--
