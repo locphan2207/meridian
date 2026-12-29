@@ -11,6 +11,7 @@
 
 import type { ApiAccount } from '$lib/data/api';
 import { accountFailure, callerOf, privateJson, readBody, signUp } from '$lib/server/accounts';
+import { recordServerEvent } from '$lib/server/metrics';
 import type { RequestHandler } from './$types';
 
 export const prerender = false;
@@ -19,6 +20,7 @@ export const POST: RequestHandler = async (event) => {
 	try {
 		const body = await readBody<Record<string, unknown>>(event.request);
 		const account = await signUp(body, callerOf(event));
+		recordServerEvent(event.locals, 'auth.signup', account.user.email);
 		return privateJson(account satisfies ApiAccount, 201);
 	} catch (e) {
 		return accountFailure(e);

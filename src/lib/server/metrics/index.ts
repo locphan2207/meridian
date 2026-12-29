@@ -24,7 +24,8 @@ import {
 	metricsDayFor,
 	normalizeMetricSymbol,
 	type DailyMetricsDelta,
-	type MetricEvent
+	type MetricEvent,
+	type ServerMetricEvent
 } from '$lib/domain/metrics';
 import { metricsConfig, resetMetricsConfig, type MetricsConfig, type MetricsDriver } from './config';
 import { metricsDriver, metricsStore, setMetricsStore } from './drivers';
@@ -186,6 +187,47 @@ export function isExcludedRequest(locals: App.Locals, extraEmail?: string): bool
 		return isExcludedMetricsCaller({ email: extraEmail, excludeEmails });
 	}
 	return false;
+}
+
+/**
+ * Fail-safe server-side event counter for routes.
+ *
+ * Skips excluded callers (`isExcludedRequest`) and swallows any metrics error
+ * so a misconfiguration or internal fault can never break or delay an auth,
+ * account, or billing request. Never logs PII.
+ */
+export function recordServerEvent(
+	locals: App.Locals,
+	name: ServerMetricEvent,
+	extraEmail?: string
+): void {
+	try {
+		if (isExcludedRequest(locals, extraEmail)) return;
+		recordEvent(name);
+	} catch (e) {
+		console.warn(
+			`[meridian] metrics event ${name} skipped: ${e instanceof Error ? e.message : String(e)}`
+		);
+	}
+}
+
+/**
+ * Fail-safe signed-in DAU recorder for `hooks.server.ts`.
+ *
+ * Records a daily-salted hash of `locals.session.uid` when a non-excluded
+ * signed-in session is present. Swallows any metrics error so a fault can
+ * never break request handling. Never logs PII.
+ */
+export function recordActiveSession(locals: App.Locals): void {
+	try {
+		const uid = locals.session?.uid;
+		if (!uid || isExcludedRequest(locals)) return;
+		recordActiveUser(uid);
+	} catch (e) {
+		console.warn(
+			`[meridian] metrics active user skipped: ${e instanceof Error ? e.message : String(e)}`
+		);
+	}
 }
 
 function drainPending(): Array<[string, DailyMetricsDelta]> {
