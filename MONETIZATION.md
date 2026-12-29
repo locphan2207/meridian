@@ -1,6 +1,11 @@
 # Monetization
 
-Research, August 2026. **Status, 2026-10-31: no monetization plan has been decided; Meridian is a single free tier.** What follows is research, not a commitment. A side-project/experiment approach to eventually building
+> **Updated 29 December 2026 — superseded in part by [design/plus.md](design/plus.md) and [design/realtime-prices.md](design/realtime-prices.md).**
+> - **Billing architecture:** Meridian Plus ($2/month or $20/year, gating Earnings, Ownership, Macro, Congress, Notes, and Watchlists 3–10 while keeping quotes and charts free) is now built and stays dormant until Stripe keys are set ([design/plus.md](design/plus.md), [docs/accounts-and-billing.md](docs/accounts-and-billing.md)).
+> - **Real-time prices & display licensing:** The August 2026 plan below proposed dropping intraday prices for T+1 end-of-day data (`EOD PX`) because licensed real-time feeds started at $6,000–$120,000+/year. Two late-2026 shifts changed that math: (1) IEX raised TOPS external distribution from $500/mo to **$1,000/mo** on 1 October 2026 (`SR-IEX-2026-18`), and (2) Tiingo launched its venue-approved derived **`24x5 Consolidated Real-time`** WebSocket firehose under **`Base Equities Redistribution` at $250/month for startups ($3,000/year, $0 exchange fees, no per-user tracking)** — bundling licensed live ticks, EOD bars, and corporate actions.
+> - **Current posture:** While Stripe is off and Meridian charges nothing, Meridian runs **Path 1** (`GET /api/stream` SSE push + bounded 4-second Nasdaq Last Sale hot lane, $0/month). Before turning on live commercial Stripe revenue, see [design/realtime-prices.md §4](design/realtime-prices.md) for the commercial risk analysis, LLC ring-fencing, and the **Path 2** ($250/mo Tiingo Startup Redistribution) cutover. The August 2026 T+1 analysis below is kept as historical context.
+
+Research, August 2026. A side-project/experiment approach to eventually building
 side income from Meridian without advertising spend.
 
 **The strategy:** Launch completely free forever. Build the archive quietly while
@@ -33,14 +38,14 @@ professional/non-professional classification and no per-seat cost.
 | What you show | Exchange cost | Per year | Overhead |
 | --- | --- | --- | --- |
 | **T+1 equities and options** | None — exempt | **$0** | None |
+| **Real-time derived multi-venue (Tiingo `24x5`, Nov 2026+)** | $0 exchange fee; $250/mo Startup Redistribution vendor license | **$3,000** | None (no user forms or reporting) |
 | 15-min delayed equities | UTP display rights $250/mo + $250/yr admin, no per-user fee | ~$3,250 | Distributor agreement |
-| Real-time, single venue (IEX) | $500/mo, no subscriber classification | ~$6,000 | Light |
+| Real-time, single venue (IEX TOPS, Oct 2026+) | $1,000/mo (raised from $500/mo Oct 2026), no subscriber classification | ~$12,000 | Exchange agreement |
 | Options chain, live or delayed | OPRA redistributor base, flat regardless of user count | ~$18,000 | Monthly subscriber reporting |
 | Real-time consolidated | SIP redistribution plus per-user charges | $120,000+ | Heavy |
 
-We are currently at the bottom of that table without a licence for any of it.
-The Cboe scrape is the sharpest exposure — the delayed-quote pages prohibit
-auto-extraction outright and Cboe blocks the IPs of parties who do it.
+We are currently on unlicensed public web feeds without a distributor licence.
+*(Update, Nov 2026: Cboe moved behind Cloudflare on 25 November 2026 and `sources/cboe.ts` was deleted; see `design/chain-from-nasdaq.md` and `design/realtime-prices.md`.)*
 
 ## Signal Read already runs on daily bars
 
