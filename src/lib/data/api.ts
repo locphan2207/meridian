@@ -2652,3 +2652,96 @@ export interface ApiAccountExport {
 
 /** Where the export is read; beside its own block so the shared `API` object is left to other work. */
 export const ACCOUNT_EXPORT_URL = '/api/me/export';
+
+/* ---- First-party product metrics (#535) ----------------------------------
+ *
+ * `POST /api/metrics/event`: batched client-side feature and view counters.
+ * Only events in `CLIENT_METRIC_EVENTS` are accepted from browsers; server-side
+ * authoritative counters (`auth.*`, `notes.create/edit/delete`, list CRUD,
+ * `billing.checkout_started`) live in `domain/metrics.ts` and are rejected if a
+ * client submits them. No search query text, note contents, emails, or other
+ * free-form strings ever cross this wire — only the closed event name and, for
+ * `view.terminal`, an optional ticker validated server-side.
+ * ------------------------------------------------------------------------ */
+
+/** Every metric event a browser is allowed to submit to `POST /api/metrics/event`. */
+export const CLIENT_METRIC_EVENTS = [
+	// Traffic
+	'visit',
+	// Top-level views
+	'view.terminal',
+	'view.map',
+	'view.screener',
+	'view.macro',
+	'view.congress',
+	'view.congress_member',
+	'view.account',
+	'view.plus',
+	// Terminal drawer sub-tabs
+	'tab.overview',
+	'tab.signals',
+	'tab.news',
+	'tab.earnings',
+	'tab.ownership',
+	'tab.chain',
+	'tab.notes',
+	// Sub-tab views & chart
+	'earnings.view_bars',
+	'earnings.view_table',
+	'ownership.view_insider',
+	'ownership.view_institutional',
+	'ownership.open_market_only',
+	'chain.expiry_change',
+	'chart.range_1D',
+	'chart.range_5D',
+	'chart.range_1M',
+	'chart.range_3M',
+	'chart.range_6M',
+	'chart.range_YTD',
+	'chart.range_1Y',
+	'chart.range_5Y',
+	'chart.overlay_toggle',
+	// Search
+	'search.open',
+	'search.query',
+	'search.select_symbol',
+	'search.select_news',
+	'search.select_note',
+	// Notes UI
+	'notes.open',
+	// Watchlist (client-side so signed-out localStorage readers are counted too)
+	'watchlist.add',
+	'watchlist.remove',
+	'watchlist.list_switch',
+	// Other features
+	'screener.filter',
+	'screener.sort',
+	'screener.preview_open',
+	'map.replay_play',
+	'map.tile_click',
+	'congress.window_change',
+	'congress.filter',
+	'share.open',
+	'share.copy_image',
+	'share.download',
+	'share.copy_link',
+	'theme.toggle',
+	'plus.showcase_view'
+] as const;
+
+export type ClientMetricEvent = (typeof CLIENT_METRIC_EVENTS)[number];
+
+/** One event in a client metrics batch. `symbol` is only honoured on `view.terminal`. */
+export interface ApiMetricEvent {
+	name: ClientMetricEvent;
+	symbol?: string;
+}
+
+/** `POST /api/metrics/event` request body. Capped at 50 events server-side. */
+export interface ApiMetricBatch {
+	events: ApiMetricEvent[];
+}
+
+/** Where client metrics batches are posted; beside its own block to keep `API` conflict-free. */
+export const METRICS_EVENT_URL = '/api/metrics/event';
+

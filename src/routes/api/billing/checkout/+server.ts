@@ -17,6 +17,7 @@ import type { ApiRedirect } from '$lib/data/api';
 import { privateJson, readBody } from '$lib/server/accounts';
 import { billingFailure, startCheckout } from '$lib/server/billing';
 import { billable } from '$lib/server/billing/config';
+import { recordServerEvent } from '$lib/server/metrics';
 import type { RequestHandler } from './$types';
 
 export const prerender = false;
@@ -28,7 +29,9 @@ export const POST: RequestHandler = async (event) => {
 
 	try {
 		const body = await readBody<{ interval?: unknown; returnTo?: unknown }>(event.request);
-		return privateJson((await startCheckout(event.locals.session, body)) satisfies ApiRedirect);
+		const redirect = await startCheckout(event.locals.session, body);
+		recordServerEvent(event.locals, 'billing.checkout_started');
+		return privateJson(redirect satisfies ApiRedirect);
 	} catch (e) {
 		return billingFailure(e);
 	}

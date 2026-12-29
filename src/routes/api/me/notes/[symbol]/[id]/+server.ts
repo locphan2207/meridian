@@ -11,6 +11,7 @@
 
 import type { ApiNote } from '$lib/data/api';
 import { accountFailure, deleteNote, editNote, privateJson, readBody } from '$lib/server/accounts';
+import { recordServerEvent } from '$lib/server/metrics';
 import type { RequestHandler } from './$types';
 
 export const prerender = false;
@@ -19,6 +20,7 @@ export const PATCH: RequestHandler = async (event) => {
 	try {
 		const body = await readBody<unknown>(event.request);
 		const note = await editNote(event.locals.session, event.params.symbol, event.params.id, body);
+		recordServerEvent(event.locals, 'notes.edit');
 		return privateJson(note satisfies ApiNote);
 	} catch (e) {
 		return accountFailure(e);
@@ -28,6 +30,7 @@ export const PATCH: RequestHandler = async (event) => {
 export const DELETE: RequestHandler = async (event) => {
 	try {
 		await deleteNote(event.locals.session, event.params.symbol, event.params.id);
+		recordServerEvent(event.locals, 'notes.delete');
 		return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store, private' } });
 	} catch (e) {
 		return accountFailure(e);

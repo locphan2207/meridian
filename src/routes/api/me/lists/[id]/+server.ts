@@ -16,6 +16,7 @@
 
 import type { ApiList } from '$lib/data/api';
 import { accountFailure, deleteList, privateJson, putList, readBody } from '$lib/server/accounts';
+import { recordServerEvent } from '$lib/server/metrics';
 import type { RequestHandler } from './$types';
 
 export const prerender = false;
@@ -33,6 +34,7 @@ export const PUT: RequestHandler = async (event) => {
 export const DELETE: RequestHandler = async (event) => {
 	try {
 		await deleteList(event.locals.session, event.params.id ?? '');
+		recordServerEvent(event.locals, 'watchlist.list_delete');
 		return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store, private' } });
 	} catch (e) {
 		return accountFailure(e);
