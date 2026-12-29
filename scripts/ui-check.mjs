@@ -4962,6 +4962,11 @@ async function suiteDayMove(browser) {
 			if (!asked.split(',').includes('INTC')) return r.continue();
 			await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([row]) });
 		});
+		await page.route('**/api/stream**', async (r) => {
+			// Quiet SSE response with a long retry window so live server ticks never
+			// overwrite the Saturday close fixture or trigger a reconnect storm.
+			await r.fulfill({ status: 200, contentType: 'text/event-stream', body: 'retry: 600000\n: ping\n\n' });
+		});
 		await page.route('**/api/extended/**', async (r) => {
 			const symbol = new URL(r.request().url()).pathname.split('/').pop();
 			await r.fulfill({
@@ -5599,6 +5604,16 @@ async function answerSnapshots(target, rows, { hold = 0 } = {}) {
 				status: 200,
 				contentType: 'application/json',
 				body: JSON.stringify(asked.map((sym) => rows[sym]).filter(Boolean))
+			})
+			.catch(() => {});
+	});
+	await target.route('**/api/stream**', async (r) => {
+		if (hold) await sleep(hold);
+		await r
+			.fulfill({
+				status: 200,
+				contentType: 'text/event-stream',
+				body: 'retry: 600000\n: ping\n\n'
 			})
 			.catch(() => {});
 	});
@@ -6522,6 +6537,148 @@ async function suiteHead(browser) {
 	await page.close();
 }
 
+/**
+ * Real-time SSE price stream (#549, #550; `design/realtime-prices.md` §5).
+ *
+ * Verifies the browser `EventSource` client (`meridian.stream`), `LiveFeed`
+ * hot-focus scoping, authoritative `ApiPriceTick` merging, and graceful REST
+ * fallback when the stream drops:
+ *   1. Opening `/terminal/NVDA` requests `GET /api/stream` with `NVDA` and the
+ *      four TopBar index funds (`SPY`, `QQQ`, `DIA`, `IWM`) in `hot`, while
+ *      background watchlist rows stay in `symbols` only.
+ *   2. An `event: tick` SSE batch updates `QuoteHeader`'s live headline price,
+ *      renders `"refreshes every 4s"`, and updates the TopBar index strip.
+ *   3. When `/api/stream` aborts while `/api/snapshots` succeeds, the terminal
+ *      keeps rendering the snapshot price with zero uncaught errors and no
+ *      false stale banner.
+ */
+async function suiteStream(browser) {
+	section('Price stream · SSE ticks, hot focus & fallback');
+
+	/* 1. Live SSE tick updates QuoteHeader + TopBar and scopes `&hot=` cleanly. */
+	{
+		const page = await browser.newPage({ viewport: { width: 1660, height: 1010 } });
+		const log = instrument(page);
+		const now = Date.now();
+		const streamUrls = [];
+
+		const initial = {
+			NVDA: { symbol: 'NVDA', px: 140.0, pct: 1.0, prevClose: 138.61, source: 'nasdaq', at: now, tier: 'fast', refreshMs: 25_000, basis: 'live' },
+			SPY: { symbol: 'SPY', px: 600.0, pct: 0.0, prevClose: 600.0, source: 'nasdaq', at: now, tier: 'fast', refreshMs: 25_000, basis: 'live' },
+			QQQ: { symbol: 'QQQ', px: 520.0, pct: 0.1, prevClose: 519.48, source: 'nasdaq', at: now, tier: 'fast', refreshMs: 25_000, basis: 'live' },
+			DIA: { symbol: 'DIA', px: 430.0, pct: -0.05, prevClose: 430.22, source: 'nasdaq', at: now, tier: 'fast', refreshMs: 25_000, basis: 'live' },
+			IWM: { symbol: 'IWM', px: 225.0, pct: 0.2, prevClose: 224.55, source: 'nasdaq', at: now, tier: 'fast', refreshMs: 25_000, basis: 'live' }
+		};
+
+		await page.route('**/api/snapshots**', async (r) => {
+			const asked = (new URL(r.request().url()).searchParams.get('symbols') ?? '').split(',');
+			const rows = asked.map((s) => initial[s] ?? { symbol: s, px: 100, pct: 0.5, prevClose: 99.5, source: 'nasdaq', at: now, tier: 'fast', refreshMs: 25_000, basis: 'live' });
+			await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) });
+		});
+
+		await page.route('**/api/stream**', async (r) => {
+			const url = new URL(r.request().url());
+			streamUrls.push({
+				symbols: (url.searchParams.get('symbols') ?? '').split(',').filter(Boolean),
+				hot: (url.searchParams.get('hot') ?? '').split(',').filter(Boolean)
+			});
+			const ticks = [
+				{ symbol: 'NVDA', px: 142.5, pct: 2.81, prevClose: 138.61, basis: 'live', refreshMs: 4000, at: Date.now() },
+				{ symbol: 'SPY', px: 605.1, pct: 0.85, prevClose: 600.0, basis: 'live', refreshMs: 4000, at: Date.now() }
+			];
+			await r.fulfill({
+				status: 200,
+				contentType: 'text/event-stream',
+				body: `retry: 600000\nevent: tick\ndata: ${JSON.stringify(ticks)}\n\n`
+			});
+		});
+
+		await open(page, '/terminal/NVDA');
+		await page
+			.waitForFunction(
+				() => {
+					const h = document.querySelector('header.quote')?.textContent ?? '';
+					return h.includes('142.50') && /refreshes every 4s/i.test(h);
+				},
+				null,
+				{ timeout: 30000 }
+			)
+			.catch(() => {});
+		await sleep(500);
+
+		const headerText = (await page.locator('header.quote').first().innerText().catch(() => '')).replace(/\s+/g, ' ');
+		const headerFull = (await page.locator('header.quote').first().textContent().catch(() => '')) ?? '';
+		const stripText = (await page.locator('.topbar [aria-label="Market tape"]').first().innerText().catch(() => '')).replace(/\s+/g, ' ');
+		const lastStream = streamUrls.at(-1);
+		const expectedHot = ['NVDA', 'SPY', 'QQQ', 'DIA', 'IWM'];
+
+		check('stream tick updates QuoteHeader price to 142.50', headerFull.includes('142.50') && /\+2\.81%/.test(headerText), {
+			headerText: headerText.slice(0, 220)
+		});
+		check('stream tick updates QuoteHeader freshness to "refreshes every 4s"', /refreshes every 4s/i.test(headerText), {
+			headerText: headerText.slice(0, 220)
+		});
+		check('stream tick updates TopBar SPY move to +0.85%', /SPY\s*\+0\.85%/.test(stripText), {
+			stripText: stripText.slice(0, 160)
+		});
+		check(
+			'/api/stream marks open terminal + 4 index funds hot, leaving watchlist symbols non-hot',
+			!!lastStream &&
+				expectedHot.every((s) => lastStream.hot.includes(s)) &&
+				lastStream.hot.length === expectedHot.length &&
+				lastStream.symbols.length > lastStream.hot.length,
+			lastStream
+		);
+
+		await assertClean(log, 'stream live');
+		await shot(page, 'stream-live');
+		await page.close();
+	}
+
+	/* 2. Aborted /api/stream falls back cleanly to /api/snapshots with no stale banner. */
+	{
+		const page = await browser.newPage({ viewport: { width: 1660, height: 1010 } });
+		const log = instrument(page);
+		const now = Date.now();
+
+		await page.route('**/api/snapshots**', async (r) => {
+			const asked = (new URL(r.request().url()).searchParams.get('symbols') ?? '').split(',');
+			const rows = asked.map((s) => ({
+				symbol: s,
+				px: s === 'NVDA' ? 140.0 : 100.0,
+				pct: 1.0,
+				prevClose: s === 'NVDA' ? 138.61 : 99.01,
+				source: 'nasdaq',
+				at: now,
+				tier: 'fast',
+				refreshMs: 25_000,
+				basis: 'live'
+			}));
+			await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) });
+		});
+		await page.route('**/api/stream**', (r) => r.abort('failed'));
+
+		await open(page, '/terminal/NVDA');
+		await page
+			.waitForFunction(
+				() => (document.querySelector('header.quote')?.textContent ?? '').includes('140.00'),
+				null,
+				{ timeout: 30000 }
+			)
+			.catch(() => {});
+		await sleep(500);
+
+		const headerFull = (await page.locator('header.quote').first().textContent().catch(() => '')) ?? '';
+		const banner = await page.locator('.banner[role="status"]').count();
+		check('stream fallback keeps rendering REST snapshot price', headerFull.includes('140.00'), {
+			header: headerFull.slice(0, 160)
+		});
+		check('stream fallback raises no stale banner when snapshots succeed', banner === 0, { banner });
+		check('stream fallback throws no uncaught page errors', log.errors.length === 0, log.errors.slice(0, 3));
+		await page.close();
+	}
+}
+
 const SUITES = {
 	baseline: suiteBaseline,
 	pending: suitePending,
@@ -6538,6 +6695,7 @@ const SUITES = {
 	extended: suiteExtended,
 	chartExtended: suiteChartExtended,
 	dayMove: suiteDayMove,
+	stream: suiteStream,
 	auth: suiteAuth,
 	account: suiteAccount,
 	contrast: suiteContrast,

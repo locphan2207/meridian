@@ -93,6 +93,16 @@
 		}
 	});
 
+	// The open symbol joins the price feed's 4-second hot lane for as long as
+	// this route holds it; switching symbols or leaving the terminal releases
+	// the prior name so visited tickers never accumulate in the hot set. Its own
+	// effect so chart range or option-expiry changes do not churn the hold.
+	$effect(() => {
+		if (!symbol) return;
+		live.hold('terminal', [symbol], { hot: true });
+		return () => live.release('terminal');
+	});
+
 	/*
 	 * The page is where fetching is kicked off, and the only place it is.
 	 *
@@ -103,11 +113,6 @@
 	 */
 	$effect(() => {
 		if (!symbol) return;
-
-		// The open symbol joins the price poll for as long as it is open. The
-		// watchlist's symbols are tracked by the shell, and the right rail holds
-		// its own funds while it is mounted.
-		live.track([symbol]);
 
 		company.load(symbol);
 		company.focus(symbol);

@@ -18,6 +18,7 @@
  * that throws while initialising.
  */
 
+import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const require = createRequire(new URL('../package.json', import.meta.url));
@@ -889,6 +890,66 @@ try {
 		check('an unknown symbol is null', (await readMod.signalRead('ZZZZQX')) === null);
 	});
 
+	/* ---- Price stream --------------------------------------------------- */
+
+	section('Price stream');
+	await guarded('Price stream', async () => {
+		const meridianMod = await server.ssrLoadModule('/src/lib/data/meridian.ts');
+		const streamDomain = await server.ssrLoadModule('/src/lib/domain/priceStream.ts');
+		check('meridian.stream is defined', typeof meridianMod.meridian?.stream === 'function');
+		const noopStop = meridianMod.meridian.stream(['NVDA'], () => {}, () => {}, { hot: ['NVDA'] });
+		check('meridian.stream returns an unsubscribe function in Node without throwing', typeof noopStop === 'function');
+		noopStop();
+
+		check(
+			'parseStreamQuery validates hot subset and rejects hot outside symbols',
+			streamDomain.parseStreamQuery('NVDA,SPY', 'NVDA')?.hot?.length === 1 &&
+				streamDomain.parseStreamQuery('NVDA', 'SPY') === null
+		);
+
+		const streamRoutePath = `${ROOT}src/routes/api/stream/+server.ts`;
+		if (existsSync(streamRoutePath)) {
+			const streamRoute = await server.ssrLoadModule('/src/routes/api/stream/+server.ts');
+			const badUrl = new URL('http://localhost/api/stream?symbols=NVDA&hot=SPY');
+			const badRes = await streamRoute.GET({
+				url: badUrl,
+				request: new Request(badUrl),
+				getClientAddress: () => '127.0.0.1'
+			});
+			check('GET /api/stream rejects hot outside symbols with 404', badRes.status === 404, badRes.status);
+
+			const ac = new AbortController();
+			const okUrl = new URL('http://localhost/api/stream?symbols=AAPL,NVDA,SPY&hot=NVDA,SPY');
+			const res = await streamRoute.GET({
+				url: okUrl,
+				request: new Request(okUrl, { signal: ac.signal }),
+				getClientAddress: () => '127.0.0.1'
+			});
+			const ct = res.headers.get('content-type') ?? '';
+			const cc = res.headers.get('cache-control') ?? '';
+			const xab = res.headers.get('x-accel-buffering') ?? '';
+			check('GET /api/stream answers 200 text/event-stream', res.status === 200 && ct.includes('text/event-stream'), {
+				status: res.status,
+				ct
+			});
+			check('GET /api/stream sets no-transform and X-Accel-Buffering: no', cc.includes('no-transform') && xab === 'no', {
+				cc,
+				xab
+			});
+			const reader = res.body?.getReader();
+			if (reader) {
+				const chunk = await Promise.race([
+					reader.read(),
+					new Promise((r) => setTimeout(() => r({ done: true, value: undefined }), 5000))
+				]);
+				const text = chunk?.value ? new TextDecoder().decode(chunk.value) : '';
+				check('GET /api/stream emits an initial SSE frame', text.includes('event: tick') || text.includes(': ping'), text.slice(0, 160));
+				ac.abort();
+				await reader.cancel().catch(() => {});
+			}
+		}
+	});
+
 	/* ---- The state layer ------------------------------------------------- */
 
 	section('State layer loads');
@@ -897,6 +958,7 @@ try {
 	// which a typecheck sees, and both of which break the app on first paint.
 	for (const mod of [
 		'live',
+		'indexFunds',
 		'company',
 		'feed',
 		'bars',
@@ -947,7 +1009,8 @@ try {
 		'ownership',
 		'profile',
 		'macro',
-		'signalRead'
+		'signalRead',
+		'priceStream'
 	]) {
 		try {
 			await server.ssrLoadModule(`/src/lib/domain/${mod}.ts`);

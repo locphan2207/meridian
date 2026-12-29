@@ -21,11 +21,12 @@
  * and unauthenticated, so the default state of the app is now real data rather
  * than invented data. There is nothing to configure and nothing to leak.
  *
- * It does not stream. Prices poll every 20 seconds, which is a slower feed
- * rather than a fake one. The live prints that used to come from Finnhub's
- * websocket are gone: its free plan is personal-use only and its key had to
- * ship in the bundle, so neither could survive a public deployment. A licensed
- * feed relayed through our own server would come back as `stream` here.
+ * Prices stream over Server-Sent Events (`GET /api/stream`, pushed whenever a
+ * server sweep moves a subscribed name, with a bounded 4-second hot lane for
+ * the open terminal symbol and TopBar index funds) and fall back to polling
+ * `/api/snapshots` every 20 seconds whenever `EventSource` is unavailable or
+ * disconnected. Everything still terminates on our own server, so no third-
+ * party key ever ships in the browser bundle.
  */
 
 import {
@@ -58,7 +59,15 @@ import {
 	type BarRange
 } from './api';
 import { previewInit } from './preview';
-import type { Headline, MarketDataProvider, Snapshot, SymbolMatch } from './provider';
+import type {
+	Headline,
+	MarketDataProvider,
+	Snapshot,
+	StreamOptions,
+	StreamStatus,
+	SymbolMatch,
+	Trade
+} from './provider';
 
 /**
  * One `fetch`, with the two behaviours every call site depends on.
@@ -126,6 +135,55 @@ export const meridian: MarketDataProvider = {
 	async snapshot(symbols: string[]): Promise<Snapshot[]> {
 		if (!symbols.length) return [];
 		return await get<ApiSnapshot[]>(API.snapshots(symbols));
+	},
+
+	stream(
+		symbols: string[],
+		onTrade: (trades: Trade[]) => void,
+		onStatus: (status: StreamStatus) => void,
+		options?: StreamOptions
+	): () => void {
+		if (typeof EventSource === 'undefined' || !symbols.length) return () => {};
+
+		const es = new EventSource(API.stream(symbols, options?.hot));
+		let closed = false;
+
+		const handleOpen = (): void => {
+			if (closed) return;
+			onStatus('open');
+		};
+
+		const handleTick = (event: Event): void => {
+			if (closed) return;
+			const data = (event as MessageEvent).data;
+			if (typeof data !== 'string') return;
+			try {
+				const parsed: unknown = JSON.parse(data);
+				if (Array.isArray(parsed) && parsed.length > 0) {
+					onTrade(parsed as Trade[]);
+				}
+			} catch {
+				// Ignore malformed frames so one bad payload cannot kill the stream.
+			}
+		};
+
+		const handleError = (): void => {
+			if (closed) return;
+			onStatus('error');
+		};
+
+		es.addEventListener('open', handleOpen);
+		es.addEventListener('tick', handleTick);
+		es.addEventListener('error', handleError);
+
+		return () => {
+			if (closed) return;
+			closed = true;
+			es.removeEventListener('open', handleOpen);
+			es.removeEventListener('tick', handleTick);
+			es.removeEventListener('error', handleError);
+			es.close();
+		};
 	},
 
 	async extended(symbol: string, signal?: AbortSignal): Promise<ApiExtended | null> {
@@ -266,11 +324,6 @@ export const meridian: MarketDataProvider = {
 	async companyNews(symbol: string, signal?: AbortSignal): Promise<Headline[]> {
 		return toHeadlines(await get<ApiNews[]>(API.news(symbol, 40), signal));
 	}
-
-	/*
-	 * No `stream`. Its absence is what sends `live.svelte.ts` down the polling
-	 * path — it checks for the method rather than calling and catching.
-	 */
 };
 
 /** `ApiNews` is already the shape `Headline` describes, minus the name. */

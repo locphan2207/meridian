@@ -26,32 +26,41 @@ below, [CLAUDE.md](CLAUDE.md#billing-meridian-plus) and `design/plus.md` §4.
 
 ## How current prices are
 
-Prices refresh from our own `/api/snapshots` every 20 seconds. There is no
-streaming option. A Finnhub websocket used to provide one behind an optional
-key; it was removed because Finnhub's free plan is personal-use only and the key
-had to ship in the JavaScript every visitor downloads.
+Prices stream over Server-Sent Events (`GET /api/stream`), pushed the moment a
+server sweep updates a subscribed symbol, with automatic fallback to polling
+`/api/snapshots` every 20 seconds whenever a stream is unavailable or drops.
+The open terminal symbol and the TopBar market tape's four index funds (`SPY`,
+`QQQ`, `DIA`, `IWM`) join a bounded 4-second Nasdaq hot lane during the regular
+session; background watchlist rows stay subscribed for push on their normal
+tier sweep (25 seconds fast, 5 minutes slow), and hidden tabs disconnect their
+stream after 60 seconds so idle windows stop driving hot polls. Everything
+still terminates on our own server, so no third-party key ever ships in the
+browser bundle.
 
 There is no status chip. How current a price is, is said beside it — the
 terminal header's line under the headline ("As of 11:32:05 AM PST · refreshes
-every 20s", or "Close · Wed, Nov 4" outside the session), in your browser's
-time zone — and a failed refresh raises the stale banner, whose tooltip
-carries the reason. Prices are Nasdaq's, swept by the server's price store
-every 20 seconds for the fast tier and every five minutes for the rest
-(`PRICE_STORE_FAST_MS` / `PRICE_STORE_SLOW_MS`, which the header's interval
+every 4s" while hot, "refreshes every 25s" / "every 5 min" by tier, or
+"Close · Wed, Nov 4" outside the session), in your browser's time zone — and a
+failed refresh raises the stale banner, whose tooltip carries the reason.
+Prices are Nasdaq's, swept by the server's price store (`PRICE_STORE_HOT_MS`,
+`PRICE_STORE_FAST_MS` / `PRICE_STORE_SLOW_MS`, which the header's interval
 reads), and Nasdaq's option chains are delayed at source anyway.
 
 ### The price store
 
 `npm run dev` starts the server-side price store with the server: every
-common-stock listing swept from Nasdaq in two tiers (about 1,000 names every
-20 seconds, the other ~4,300 every five minutes), logging one line a sweep —
-tier, duration, priced, failed, refused. There is no switch. The first fast
-sweep lands about ten seconds after the first request; `npm test` never starts
-it. The cadences are `PRICE_STORE_FAST_MS`, `PRICE_STORE_SLOW_MS`,
+common-stock listing swept from Nasdaq in two background tiers (about 1,000
+names every 25 seconds, the other ~4,300 every five minutes), plus a bounded
+4-second hot lane (up to 40 distinct active symbols across connected SSE
+clients during regular hours, 0 requests/s when idle or outside the session),
+logging one line a sweep — tier, duration, priced, failed, refused. There is no
+switch. The first fast sweep lands about ten seconds after the first request;
+`npm test` never starts it. The cadences are `PRICE_STORE_HOT_MS` (4 000 ms),
+`PRICE_STORE_FAST_MS` (25 000 ms), `PRICE_STORE_SLOW_MS` (300 000 ms),
 `PRICE_STORE_OUTSIDE_MS` (0: outside the session, capture the close once and
 rest) and `PRICE_STORE_GATE_SHARE` (0.5 of the Nasdaq gate); see
-`.env.example`. In the session it costs about 3.3 Nasdaq requests a second,
-whatever the number of readers.
+`.env.example`. In the session it costs 2.8–3.3 Nasdaq requests a second at
+most, whatever the number of readers.
 
 ## Checking it works
 
@@ -215,7 +224,7 @@ banner's tooltip and search's footer both show it.
 | Screener P/E and RSI columns are dashes | Below $10B they are never read; above it, the warmer has not reached the name yet after a restart | Expected — the footnote counts how many are read so far. |
 | A stat is a dash and stays one | That upstream has no value for this listing | Expected. An ETF has no P/E; a young listing has no beta. |
 | Stale banner, everything at 45% | A snapshot refresh failed outright | Hover the banner for the reason; its Retry re-fetches. |
-| Prices move only every 20 seconds, or every 5 minutes for a small name | That is its tier's cadence; the line under the price says which | Expected — it polls. |
+| Prices move only every 25 seconds, or every 5 minutes for a small name | That is its background tier's cadence; the open terminal symbol and TopBar index funds refresh on the 4-second hot lane during regular hours, and the line under the price says which | Expected — SSE pushes each sweep as it lands (or polls every 20s if disconnected). |
 | Chart says "No price history" | The bars endpoint answered with none for this listing | Expected for a brand-new listing; otherwise check `/api/bars/SYMBOL`. |
 | Chart pane is blank with `PUBLIC_TRADINGVIEW_CHART=on` | `s3.tradingview.com` is blocked | Ad-blockers and strict CSPs do this. Check the console for a blocked resource. |
 | Cloudflare Web Analytics shows 0 visits | The site is set to "Automatic setup", which needs a proxied record; ours is DNS-only | Switch it to JS snippet, then `CF_BEACON_TOKEN=<its token> ./deploy/release.sh`. View source should then show `cloudflareinsights`. |
@@ -235,7 +244,7 @@ charting library, so no licence notice and no credit to display.
 | `1M`–`5Y` | Daily closes | the first of them |
 
 The line is green or red by where it ends against that baseline. While the
-market is open, its last point moves with the 20-second price.
+market is open, its last point moves with the streamed live price.
 
 ### The TradingView widget, behind a flag
 
