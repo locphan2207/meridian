@@ -46,7 +46,7 @@
 
 	$effect(() => {
 		const id = owner;
-		indexFunds.hold(id);
+		indexFunds.hold(id, [], { hot: true });
 		return () => indexFunds.release(id);
 	});
 

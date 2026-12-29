@@ -1,9 +1,16 @@
 import { untrack as peek } from 'svelte';
 
-import type { ApiSnapshot } from '$lib/data/api';
-import { provider } from '$lib/data/provider';
+import type { ApiPriceTick, ApiSnapshot } from '$lib/data/api';
+import { provider, type Trade } from '$lib/data/provider';
 import { emptyView, withCompany, withSnapshot, type SymbolView } from '$lib/data/view';
 import { tickDirection } from '$lib/domain/format';
+import {
+	applyPriceTick,
+	HIDDEN_DISCONNECT_MS,
+	STREAM_HOT_MAX,
+	STREAM_REOPEN_DEBOUNCE_MS,
+	STREAM_SYMBOLS_MAX
+} from '$lib/domain/priceStream';
 import { company } from './company.svelte';
 import { feed } from './feed.svelte';
 
@@ -80,10 +87,12 @@ import { feed } from './feed.svelte';
  * where a browser applies it, slows a timer to about once a minute — a third
  * of the cost, still spent on nobody.
  *
- * So `visibilitychange` takes the interval down and puts it back, the same as
- * `tape.svelte.ts` does for the map. Coming back refreshes at once only if a
- * full period has passed since the last request; a glance at another tab costs
- * nothing. The stale banner is unaffected by design: it is raised by a refresh
+ * So `visibilitychange` takes the poll down immediately and arms a 60-second
+ * idle timer (`HIDDEN_DISCONNECT_MS`) on the SSE stream so an abandoned
+ * background tab stops driving the server's 4-second hot lane. Returning within
+ * 60 seconds keeps the open stream undisturbed; returning after the disconnect
+ * reopens the stream at once and runs a refresh if a full poll period has
+ * elapsed. The stale banner is unaffected by design: it is raised by a refresh
  * that *failed*, never by time passing, so a paused feed cannot claim to be a
  * broken one.
  */
@@ -91,9 +100,9 @@ import { feed } from './feed.svelte';
 export type FeedStatus =
 	| 'idle'
 	| 'connecting'
-	/** Stream open; prints arriving live. Needs a provider with `stream` — none has one today. */
+	/** SSE stream open; authoritative price ticks pushed from the server. */
 	| 'streaming'
-	/** No stream available; refreshing on an interval instead. */
+	/** No stream open; refreshing on an interval instead. */
 	| 'polling'
 	| 'error';
 
@@ -178,7 +187,7 @@ class LiveFeed {
 	error = $state<string | undefined>(undefined);
 
 	/**
-	 * Symbols on the poll.
+	 * Symbols on the feed.
 	 *
 	 * Deliberately **not** `$state`. It was, justified by a comment saying it
 	 * had to be reactive so that `tracked` could be read from a `$derived` — but
@@ -195,19 +204,34 @@ class LiveFeed {
 	#tracked: string[] = [];
 
 	/**
-	 * Symbols a component has on the poll for as long as it is mounted, by
+	 * Subset of `#tracked` promoted to the server's 4-second hot lane (open
+	 * terminal symbol and TopBar index funds). Plain for the same reason
+	 * `#tracked` is.
+	 */
+	#hot: string[] = [];
+
+	/**
+	 * Symbols a component has on the feed for as long as it is mounted, by
 	 * owner — see `hold`. Plain for the same reason `#tracked` is.
 	 *
 	 * Kept apart from `#base`, which is everything `track()` asked for, so that
 	 * letting go of a hold can only drop what no one else wants: `untrack`
-	 * removes a symbol whoever added it, and the right rail releasing SPY must
-	 * not take SPY off the poll while SPY is the open symbol or on the list.
+	 * removes a symbol whoever added it, and a mounted component releasing SPY
+	 * must not take SPY off the feed while SPY is the open symbol or on the list.
 	 */
 	#held = new Map<string, string[]>();
+	/** Hot-lane subset of `#held`, keyed by the same owner. */
+	#hotHeld = new Map<string, string[]>();
 	/** What `track()` asked for. `#tracked` is this joined with every hold. */
 	#base: string[] = [];
 
 	#stopStream: (() => void) | null = null;
+	#streamGen = 0;
+	#reopenTimer: ReturnType<typeof setTimeout> | null = null;
+	#hiddenTimer: ReturnType<typeof setTimeout> | null = null;
+	#pausedHidden = false;
+	#dirtyWhileHidden = false;
+	#streamReady = false;
 	#poll: ReturnType<typeof setInterval> | null = null;
 	#running = false;
 	#primedAt = new Map<string, number>();
@@ -218,52 +242,98 @@ class LiveFeed {
 		if (this.#running) return;
 
 		this.#running = true;
+		this.#pausedHidden = false;
+		this.#dirtyWhileHidden = false;
+		this.#streamReady = false;
 		// Merged into, not replaced. Child effects run before the shell's, so the
-		// terminal page's `track([symbol])` for a name opened straight from its
-		// URL lands before this — and replacing the set dropped it. A symbol not
-		// on the watchlist then never joined the poll, and its header waited on
-		// a price no request would ever bring.
+		// terminal page's `hold('terminal', [symbol], { hot: true })` for a name
+		// opened straight from its URL lands before this — and replacing the set
+		// dropped it. A symbol not on the watchlist then never joined the feed,
+		// and its header waited on a price no request would ever bring.
 		this.#base = [...new Set([...this.#base, ...symbols.map((s) => s.toUpperCase())])];
 		this.#tracked = this.#union();
+		this.#hot = this.#hotUnion();
 		this.status = 'connecting';
-		document.addEventListener('visibilitychange', this.#onVisibility);
+		if (typeof document !== 'undefined') {
+			document.addEventListener('visibilitychange', this.#onVisibility);
+		}
 
 		// The stale banner's Retry button is specified by the design but had
 		// nothing to call. Point it at a real refresh.
 		feed.onRetry(() => void this.refresh());
 
 		await this.refresh();
+		if (!this.#running) return;
+		this.#streamReady = true;
 		this.#openStream();
 	}
 
 	stop(): void {
 		this.#running = false;
-		document.removeEventListener('visibilitychange', this.#onVisibility);
-		this.#stopStream?.();
-		this.#stopStream = null;
+		this.#streamReady = false;
+		this.#pausedHidden = false;
+		this.#dirtyWhileHidden = false;
+		this.#cancelReopen();
+		this.#clearHiddenTimer();
+		if (typeof document !== 'undefined') {
+			document.removeEventListener('visibilitychange', this.#onVisibility);
+		}
+		this.#closeStream();
 		this.#stopPolling();
 		this.status = 'idle';
 	}
 
 	/**
-	 * Takes the poll down while the tab is hidden and puts it back on return.
-	 * See the module docblock. A stream, when one exists, is left alone: it
-	 * sends no requests by being open, and there is no interval behind it to
-	 * pause.
+	 * Pauses the fallback poll immediately when hidden and disconnects the SSE
+	 * stream after `HIDDEN_DISCONNECT_MS` (60 s) so abandoned background tabs
+	 * stop driving the server's 4-second hot lane.
+	 *
+	 * Returning before the 60 s cutoff leaves an active stream untouched (no
+	 * redundant reconnect or refresh). Returning after the cutoff immediately
+	 * reopens the stream and runs a refresh if a poll period has elapsed.
 	 */
 	#onVisibility = (): void => {
-		if (document.hidden) return this.#stopPolling();
-		if (peek(() => this.status) === 'streaming') return;
+		if (!this.#running) return;
+
+		if (typeof document !== 'undefined' && document.hidden) {
+			this.#stopPolling();
+			if (provider.stream && (this.#stopStream || this.#reopenTimer)) {
+				this.#armHiddenDisconnect();
+			}
+			return;
+		}
+
+		this.#clearHiddenTimer();
+
+		if (this.#pausedHidden) {
+			const needsRefresh = this.#dirtyWhileHidden || Date.now() - this.#refreshedAt >= POLL_MS;
+			this.#pausedHidden = false;
+			this.#dirtyWhileHidden = false;
+			if (needsRefresh) void this.refresh();
+			if (provider.stream && this.#streamReady) {
+				this.#openStream();
+			} else {
+				this.#startPolling();
+			}
+			return;
+		}
+
+		if (peek(() => this.status) === 'streaming' && this.#stopStream) return;
 
 		// Before arming, so `refresh` finds no poll to re-arm and the interval
 		// is set exactly once.
 		if (Date.now() - this.#refreshedAt >= POLL_MS) void this.refresh();
-		this.#startPolling();
+		if (provider.stream && this.#streamReady && !this.#stopStream && this.#tracked.length) {
+			this.#openStream();
+		} else {
+			this.#startPolling();
+		}
 	};
 
 	/**
-	 * Adds symbols to the poll, for the life of the app — the watchlist and the
-	 * open symbol. A component's own symbols go through `hold` instead.
+	 * Adds symbols to the feed, for the life of the app — the watchlist. A
+	 * component's own symbols (and any hot-lane focus) go through `hold`
+	 * instead.
 	 */
 	track(symbols: string[]): void {
 		const additions = symbols
@@ -286,27 +356,35 @@ class LiveFeed {
 	}
 
 	/**
-	 * Puts `owner`'s symbols on the poll, replacing whatever it held before.
+	 * Puts `owner`'s symbols on the feed, replacing whatever it held before.
 	 *
 	 * For a component whose symbols belong to it rather than to the app — the
-	 * right rail's index funds and the open name's sector fund — and which has
-	 * to take them off again when it unmounts. `untrack` cannot do that safely:
-	 * it removes a symbol whoever added it, so a rail untracking SPY on its way
-	 * out would also stop pricing SPY as the open symbol or a watchlist row.
-	 * `release` drops only what nothing else asked for.
+	 * open terminal symbol and the TopBar market tape's four index funds — and
+	 * which has to take them off again when it unmounts. `untrack` cannot do
+	 * that safely: it removes a symbol whoever added it, so a strip untracking
+	 * SPY on its way out would also stop pricing SPY as the open symbol or a
+	 * watchlist row. `release` drops only what nothing else asked for.
 	 *
-	 * Calling it again with a different set is the update: the rail's sector
-	 * fund changes with the open symbol, and the fund it no longer needs leaves
-	 * the poll unless something else holds it.
+	 * Pass `{ hot: true }` to promote `owner`'s symbols into the server's
+	 * 4-second hot lane (`GET /api/stream?symbols=...&hot=...`). Watchlist rows
+	 * stay in `#base` (subscribed for push, never hot).
 	 */
-	hold(owner: string, symbols: string[]): void {
-		this.#held.set(owner, [...new Set(symbols.map((s) => s.toUpperCase()).filter(Boolean))]);
+	hold(owner: string, symbols: string[], options?: { hot?: boolean }): void {
+		const list = [...new Set(symbols.map((s) => s.toUpperCase()).filter(Boolean))];
+		this.#held.set(owner, list);
+		if (options?.hot && list.length) {
+			this.#hotHeld.set(owner, list);
+		} else {
+			this.#hotHeld.delete(owner);
+		}
 		this.#settle();
 	}
 
 	/** Lets go of everything `owner` held. See `hold`. */
 	release(owner: string): void {
-		if (!this.#held.delete(owner)) return;
+		const hadHeld = this.#held.delete(owner);
+		const hadHot = this.#hotHeld.delete(owner);
+		if (!hadHeld && !hadHot) return;
 		this.#settle();
 	}
 
@@ -314,26 +392,54 @@ class LiveFeed {
 		return [...new Set([...this.#base, ...[...this.#held.values()].flat()])];
 	}
 
+	#hotUnion(): string[] {
+		return [...new Set([...this.#hotHeld.values()].flat())].slice(0, STREAM_HOT_MAX);
+	}
+
 	/**
-	 * Recomputes the poll after any of the three edits above.
+	 * Builds capped `{ symbols, hot }` lists for `provider.stream`. Hot symbols
+	 * are placed first so the open terminal and TopBar index funds are never
+	 * displaced if the tracked set exceeds `STREAM_SYMBOLS_MAX`, keeping `hot`
+	 * strictly a subset of `symbols`.
+	 */
+	#streamParams(): { symbols: string[]; hot: string[] } {
+		const hot = this.#hot;
+		const symbols = [...new Set([...hot, ...this.#tracked])].slice(0, STREAM_SYMBOLS_MAX);
+		return { symbols, hot };
+	}
+
+	/**
+	 * Recomputes the tracked and hot sets after any edit above.
 	 *
-	 * The tracked set is dynamic now — the watchlist, the open symbol, the
-	 * rail's funds. Re-opening the stream on every change would tear down a
-	 * socket for one added ticker, so it is only rebuilt when it is running and
-	 * the set actually changed, and a refresh goes out only when it grew.
+	 * Changes to either set schedule a debounced stream reopen so same-frame
+	 * route transitions (`release` + `hold` + `track`) open a single
+	 * `EventSource`; a REST refresh goes out immediately only when `#tracked`
+	 * gained a new symbol and the tab is not paused behind a hidden cutoff.
 	 */
 	#settle(): void {
 		const before = this.#tracked;
 		const next = this.#union();
 		const grew = next.some((s) => !before.includes(s));
 		const shrank = before.some((s) => !next.includes(s));
-		if (!grew && !shrank) return;
+
+		const beforeHot = this.#hot;
+		const nextHot = this.#hotUnion();
+		const hotChanged =
+			beforeHot.length !== nextHot.length || nextHot.some((s) => !beforeHot.includes(s));
+
+		if (!grew && !shrank && !hotChanged) return;
 
 		this.#tracked = next;
+		this.#hot = nextHot;
 		if (!this.#running) return;
 
+		if (this.#pausedHidden) {
+			if (grew) this.#dirtyWhileHidden = true;
+			return;
+		}
+
 		if (grew) void this.refresh();
-		this.#reopenStream();
+		this.#scheduleReopen();
 	}
 
 	/** The snapshot for a symbol, or nothing if none has arrived. */
@@ -469,26 +575,41 @@ class LiveFeed {
 	}
 
 	/**
-	 * Opens the trade stream if there is one.
-	 *
-	 * `stream` is absent from every provider today, and its absence is the
-	 * normal case rather than a fault: without it prices poll, which is a
-	 * slower feed and not a simulated one.
+	 * Opens the SSE price stream if the provider implements one, passing the
+	 * capped `{ symbols, hot }` lists. Falls back to 20-second REST polling when
+	 * `provider.stream` is absent or reports an error/close.
 	 */
 	#openStream(): void {
+		if (!this.#running || this.#pausedHidden) return;
+		this.#cancelReopen();
+		this.#closeStream();
+
 		if (!provider.stream) {
-			this.status = 'polling';
+			if (peek(() => this.status) !== 'error') this.status = 'polling';
 			this.#startPolling();
 			return;
 		}
 
+		const { symbols, hot } = this.#streamParams();
+		if (!symbols.length) {
+			const status = peek(() => this.status);
+			if (status !== 'idle' && status !== 'error') this.status = 'polling';
+			return;
+		}
+
+		const gen = ++this.#streamGen;
 		this.#stopStream = provider.stream(
-			this.#tracked,
+			symbols,
 			(trades) => {
-				for (const t of trades) this.#applyTrade(t.symbol, t.px, t.at);
+				if (gen !== this.#streamGen || !this.#running || this.#pausedHidden) return;
+				if (!trades.length) return;
+				for (const t of trades) this.#applyTrade(t);
 				this.lastTickAt = Date.now();
+				this.error = undefined;
+				if (feed.stale) feed.status = 'live';
 			},
 			(s) => {
+				if (gen !== this.#streamGen || !this.#running || this.#pausedHidden) return;
 				if (s === 'open') {
 					this.status = 'streaming';
 					this.#stopPolling();
@@ -497,38 +618,99 @@ class LiveFeed {
 				// Closed or errored: keep prices moving on the REST endpoint
 				// rather than freezing at the last print. 'error' is left alone —
 				// a failing refresh is the more serious signal and shouldn't be
-				// painted over by the socket dropping.
+				// painted over by the stream dropping.
 				const status = peek(() => this.status);
 				if (status !== 'idle' && status !== 'error') this.status = 'polling';
 				this.#startPolling();
-			}
+			},
+			{ hot }
 		);
+
+		if (typeof document !== 'undefined' && document.hidden) {
+			this.#armHiddenDisconnect();
+		}
+	}
+
+	#closeStream(): void {
+		this.#streamGen += 1;
+		this.#stopStream?.();
+		this.#stopStream = null;
+	}
+
+	/**
+	 * Coalesces rapid `track`/`untrack`/`hold`/`release` edits across one Svelte
+	 * flush (`STREAM_REOPEN_DEBOUNCE_MS`, 50 ms) into a single stream reopen.
+	 */
+	#scheduleReopen(): void {
+		if (!provider.stream || !this.#running || !this.#streamReady || this.#pausedHidden) return;
+		this.#cancelReopen();
+		this.#reopenTimer = setTimeout(() => {
+			this.#reopenTimer = null;
+			if (!this.#running || this.#pausedHidden) return;
+			this.#reopenStream();
+		}, STREAM_REOPEN_DEBOUNCE_MS);
+	}
+
+	#cancelReopen(): void {
+		if (!this.#reopenTimer) return;
+		clearTimeout(this.#reopenTimer);
+		this.#reopenTimer = null;
 	}
 
 	#reopenStream(): void {
-		if (!provider.stream) return;
-		this.#stopStream?.();
-		this.#stopStream = null;
+		if (!provider.stream || !this.#running || this.#pausedHidden) return;
+		this.#cancelReopen();
+		this.#closeStream();
 		this.#openStream();
 	}
 
 	/**
-	 * A print carries a price and nothing else, so the day move is recomputed
-	 * against the previous close held from the snapshot, and the session's
-	 * high/low are extended locally rather than waiting for the next refresh.
+	 * Disconnects the SSE stream if the tab remains hidden for
+	 * `HIDDEN_DISCONNECT_MS` (60 s), freeing the server's 4-second hot lane.
+	 * Does not reset an already-armed timer so background edits cannot extend
+	 * the grace period.
 	 */
-	#applyTrade(symbol: string, px: number, at: number): void {
-		const prev = peek(() => this.snapshots[symbol]);
-		if (!prev) return;
+	#armHiddenDisconnect(): void {
+		if (this.#hiddenTimer || this.#pausedHidden || !this.#running) return;
+		this.#hiddenTimer = setTimeout(() => {
+			this.#hiddenTimer = null;
+			if (!this.#running || (typeof document !== 'undefined' && !document.hidden)) return;
+			this.#pausedHidden = true;
+			this.#cancelReopen();
+			this.#closeStream();
+			const status = peek(() => this.status);
+			if (status === 'streaming') this.status = 'idle';
+		}, HIDDEN_DISCONNECT_MS);
+	}
 
-		this.#record({
-			...prev,
-			px,
-			pct: prev.prevClose ? ((px - prev.prevClose) / prev.prevClose) * 100 : prev.pct,
-			high: prev.high === undefined ? undefined : Math.max(prev.high, px),
-			low: prev.low === undefined ? undefined : Math.min(prev.low, px),
-			at
-		});
+	#clearHiddenTimer(): void {
+		if (!this.#hiddenTimer) return;
+		clearTimeout(this.#hiddenTimer);
+		this.#hiddenTimer = null;
+	}
+
+	/**
+	 * Merges an authoritative streamed tick onto the held snapshot (or seeds a
+	 * new snapshot when none has landed yet) via `applyPriceTick`, preserving
+	 * session boundaries (`basis`, `prevClose`, `closeDate`, `refreshMs`).
+	 */
+	#applyTrade(trade: Trade): void {
+		const symbol = trade.symbol.toUpperCase();
+		if (!symbol) return;
+		const prev = peek(() => this.snapshots[symbol]);
+		const tick: ApiPriceTick = {
+			symbol,
+			px: trade.px,
+			basis: trade.basis ?? prev?.basis ?? 'live',
+			at: trade.at,
+			...(trade.pct !== undefined ? { pct: trade.pct } : {}),
+			...(trade.prevClose !== undefined ? { prevClose: trade.prevClose } : {}),
+			...(trade.volume !== undefined ? { volume: trade.volume } : {}),
+			...(trade.closeDate !== undefined ? { closeDate: trade.closeDate } : {}),
+			...(trade.refreshMs !== undefined ? { refreshMs: trade.refreshMs } : {})
+		};
+		this.#record(applyPriceTick(prev, tick));
+		this.answered[symbol] = true;
 	}
 
 	/**
@@ -564,7 +746,7 @@ class LiveFeed {
 	 * opened in the background must not begin polling just because it loaded.
 	 */
 	#startPolling(): void {
-		if (this.#poll || !this.#running || document.hidden) return;
+		if (this.#poll || !this.#running || (typeof document !== 'undefined' && document.hidden)) return;
 		this.#armPoll();
 	}
 

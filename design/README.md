@@ -1231,6 +1231,22 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-12-29 — Real-time SSE price stream with bounded 4-second hot lane and hidden-tab disconnect**
+  (#549, #550; `design/realtime-prices.md`, `meridian.ts`, `live.svelte.ts`,
+  `indexFunds.svelte.ts`, `IndexStrip.svelte`, `terminal/[[symbol]]/+page.svelte`).
+  Browsers now subscribe to `GET /api/stream` via `EventSource` and receive
+  authoritative `ApiPriceTick` batches pushed the instant server sweeps update a
+  price, falling back to 20-second `/api/snapshots` polling whenever the stream
+  is unavailable or errors. Only the active open terminal symbol and the TopBar
+  market tape's four index funds (`SPY`, `QQQ`, `DIA`, `IWM`) are marked `hot`
+  for the server's 4-second regular-session lane; watchlist rows stay subscribed
+  for push on their 25-second fast and 5-minute slow tiers without inflating
+  upstream request budgets. Stream reopens coalesce across a 50 ms debounce
+  during route transitions, and tabs hidden for 60 seconds disconnect their SSE
+  stream until visible again so abandoned windows stop driving hot polls.
+  `QuoteHeader` discloses the live cadence verbatim (`"refreshes every 4s"`
+  while hot, `"refreshes every 25s"` / `"every 5 min"` by tier, or `"Close · …"`
+  outside the session).
 - **2026-12-29 — Directional tick flash restored on live terminal headline price**
   (`QuoteHeader.svelte`, `NumberFlow.svelte`, `terminal/[[symbol]]/+page.svelte`).
   Restored the directional tick-flash wash (`headline-tick-a`/`headline-tick-b`
