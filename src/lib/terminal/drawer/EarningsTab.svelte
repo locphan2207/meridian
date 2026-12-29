@@ -265,13 +265,13 @@
 						class="segment target"
 						class:on={view === 'bars'}
 						aria-pressed={view === 'bars'}
-						onclick={() => (terminal.earningsView = 'bars')}>Bars</button
+						onclick={() => terminal.setEarningsView('bars')}>Bars</button
 					>
 					<button
 						class="segment target"
 						class:on={view === 'table'}
 						aria-pressed={view === 'table'}
-						onclick={() => (terminal.earningsView = 'table')}>Table</button
+						onclick={() => terminal.setEarningsView('table')}>Table</button
 					>
 				</div>
 			{/if}

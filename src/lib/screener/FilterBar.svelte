@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { metrics } from '$lib/state/metrics.svelte';
 	import { screener } from '$lib/state/screener.svelte';
 	import type { ApiScreenFilter, ScreenColumn, ScreenOp } from '$lib/data/api';
 	import {
@@ -26,6 +27,10 @@
 	 * (`state/screener.svelte.ts`) — so Back undoes it.
 	 */
 	const nav = (href: string) => goto(href, { keepFocus: true, noScroll: true });
+	const applyFilter = (href: string) => {
+		metrics.track('screener.filter');
+		return nav(href);
+	};
 
 	const f = (column: ScreenColumn, op: ScreenOp, value: string): ApiScreenFilter => ({ column, op, value });
 
@@ -40,7 +45,7 @@
 	function pickSector(name: string | undefined) {
 		if (name === SEVERAL) return;
 		if (name === undefined) {
-			nav(
+			applyFilter(
 				screener.href({
 					...screener.query,
 					filters: screener.query.filters.filter((x) => x.column !== 'sector'),
@@ -48,8 +53,13 @@
 				})
 			);
 		} else {
-			nav(screener.withFilter(f('sector', 'is', name)));
+			applyFilter(screener.withFilter(f('sector', 'is', name)));
 		}
+	}
+
+	function resetAll() {
+		if (screener.query.filters.length > 0) metrics.track('screener.filter');
+		void nav(screener.resetHref());
 	}
 
 	/* ---- The builder ---------------------------------------------------- */
@@ -117,7 +127,7 @@
 		problem = null;
 		value = '';
 		open = false;
-		nav(screener.withFilter({ column, op, value: written }));
+		applyFilter(screener.withFilter({ column, op, value: written }));
 	}
 </script>
 
@@ -142,7 +152,7 @@
 				<span class="t-op">{words.op}</span>
 				<span class="t-value">{words.value}</span>
 				{#if pill.unchecked}<span class="unchecked">· {n(pill.unchecked)} unchecked</span>{/if}
-				<button class="remove" aria-label="Remove the filter {pill.label}" onclick={() => nav(screener.withoutFilter(i))}>
+				<button class="remove" aria-label="Remove the filter {pill.label}" onclick={() => applyFilter(screener.withoutFilter(i))}>
 					<svg viewBox="0 0 14 14" aria-hidden="true"><path d="m3.5 3.5 7 7M10.5 3.5l-7 7" /></svg>
 				</button>
 			</span>
@@ -170,7 +180,7 @@
 			<svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="m3 4.5 3 3 3-3" /></svg>
 		</label>
 
-		<button class="reset" onclick={() => nav(screener.resetHref())}>Reset</button>
+		<button class="reset" onclick={resetAll}>Reset</button>
 	</div>
 
 	{#if open}
@@ -219,7 +229,7 @@
 		<span class="try">Try</span>
 		{#each PRESETS as f (`${f.column}:${f.op}:${f.value}`)}
 			{@const on = screener.has([f])}
-			<button class="preset" aria-pressed={on} onclick={() => nav(screener.toggleFilters([f]))}>{presetLabel(f)}</button>
+			<button class="preset" aria-pressed={on} onclick={() => applyFilter(screener.toggleFilters([f]))}>{presetLabel(f)}</button>
 		{/each}
 	</div>
 </div>

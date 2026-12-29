@@ -159,14 +159,14 @@
 					class="target"
 					aria-selected={view === 'insider'}
 					class:active={view === 'insider'}
-					onclick={() => (terminal.ownershipView = 'insider')}>Insider</button
+					onclick={() => terminal.setOwnershipView('insider')}>Insider</button
 				>
 				<button
 					role="tab"
 					class="target"
 					aria-selected={view === 'institutional'}
 					class:active={view === 'institutional'}
-					onclick={() => (terminal.ownershipView = 'institutional')}>Institutional</button
+					onclick={() => terminal.setOwnershipView('institutional')}>Institutional</button
 				>
 			</div>
 
@@ -224,13 +224,13 @@
 							class="target"
 							aria-pressed={!openMarketOnly}
 							class:active={!openMarketOnly}
-							onclick={() => (terminal.ownershipOpenMarketOnly = false)}>All transactions</button
+							onclick={() => terminal.setOwnershipOpenMarketOnly(false)}>All transactions</button
 						>
 						<button
 							class="target"
 							aria-pressed={openMarketOnly}
 							class:active={openMarketOnly}
-							onclick={() => (terminal.ownershipOpenMarketOnly = true)}>Open market only</button
+							onclick={() => terminal.setOwnershipOpenMarketOnly(true)}>Open market only</button
 						>
 					</div>
 					<span class="note">Form 4 filings · newest first</span>

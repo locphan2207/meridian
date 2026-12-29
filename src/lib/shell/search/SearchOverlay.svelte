@@ -7,6 +7,7 @@
 	import { watchlistAddOf } from '$lib/domain/watchlistAdd';
 	import { listPhrase } from '$lib/domain/account';
 	import { lookup } from '$lib/state/lookup.svelte';
+	import { metrics } from '$lib/state/metrics.svelte';
 	import { notes } from '$lib/state/notes.svelte';
 	import { search } from '$lib/state/search.svelte';
 	import { selection } from '$lib/state/selection.svelte';
@@ -92,6 +93,7 @@
 
 		switch (action.to) {
 			case 'symbol':
+				metrics.track('search.select_symbol');
 				openSymbol(action.symbol);
 				break;
 			case 'map':
@@ -113,10 +115,12 @@
 				openSymbol(action.symbol);
 				break;
 			case 'note':
+				metrics.track('search.select_note');
 				selection.select(action.symbol);
 				goto(notesHref(action.symbol, action.id));
 				break;
 			case 'article':
+				metrics.track('search.select_news');
 				// A wire item lives on the publisher's site — the terminal has no
 				// page for it. `noopener` because the opened tab is not ours.
 				window.open(action.url, '_blank', 'noopener,noreferrer');

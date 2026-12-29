@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { metrics } from '$lib/state/metrics.svelte';
 	import SharePanel from './SharePanel.svelte';
 
 	/**
@@ -52,6 +53,7 @@
 	function toggle() {
 		if (unavailable) return;
 		open = !open;
+		if (open && !disabled) metrics.track('share.open');
 	}
 
 	function onkeydown(e: KeyboardEvent) {

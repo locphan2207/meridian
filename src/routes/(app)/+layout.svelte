@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import { fly } from 'svelte/transition';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { page } from '$app/state';
@@ -18,11 +18,13 @@
 	import OfferCorner from '$lib/plus/OfferCorner.svelte';
 	import PreviewControl from '$lib/plus/PreviewControl.svelte';
 	import X from 'phosphor-svelte/lib/X';
+	import { isBareTerminalPath } from '$lib/domain/metricsClient';
 	import { CHECKOUT_CLOSED, closedCheckout } from '$lib/domain/upgrade';
 	import { TAB_LABELS, terminal, type TabId } from '$lib/state/terminal.svelte';
 	import { viewport } from '$lib/state/viewport.svelte';
 	import { feed } from '$lib/state/feed.svelte';
 	import { live } from '$lib/state/live.svelte';
+	import { metrics } from '$lib/state/metrics.svelte';
 	import { tape } from '$lib/state/tape.svelte';
 	import { universe } from '$lib/state/universe.svelte';
 	import { watchlist } from '$lib/state/watchlist.svelte';
@@ -32,6 +34,10 @@
 	import { preview } from '$lib/state/preview.svelte';
 
 	let { children }: { children: Snippet } = $props();
+
+	onMount(() => {
+		metrics.trackVisitOnce();
+	});
 
 	// Who is signed in, asked once. Everything downstream — the rail's contents,
 	// the terminal's saved range, the avatar — follows from this one read, and
@@ -97,6 +103,10 @@
 	let routed = $state(false);
 	afterNavigate((nav) => {
 		routed = true;
+		const pathname = nav.to?.url.pathname;
+		if (pathname && !isBareTerminalPath(pathname)) {
+			metrics.trackPageView(pathname);
+		}
 		// The launch offer's corner card counts the stocks this browser opens
 		// (#366). The route the page loaded on is remembered but is not an
 		// open, so the card can never appear as a page loads.
@@ -111,7 +121,7 @@
 		const rest = closedCheckout(page.url);
 		if (!rest) return;
 		const kept = plus.takeReturn(rest.pathname);
-		if (kept?.tab && kept.tab in TAB_LABELS) terminal.selectTab(kept.tab as TabId);
+		if (kept?.tab && kept.tab in TAB_LABELS) terminal.selectTab(kept.tab as TabId, { track: false });
 		plus.toast = CHECKOUT_CLOSED;
 		replaceState(rest, page.state);
 	});

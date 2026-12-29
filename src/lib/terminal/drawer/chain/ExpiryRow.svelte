@@ -54,7 +54,8 @@
 	const items = () => [...(menu?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? [])];
 
 	function choose(date: string) {
-		terminal.expiry = date;
+		if (date === selected) return;
+		terminal.setExpiry(date);
 	}
 
 	function close(refocus: boolean) {

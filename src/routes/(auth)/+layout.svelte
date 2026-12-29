@@ -1,8 +1,14 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import BrandPanel from '$lib/auth/BrandPanel.svelte';
+	import { metrics } from '$lib/state/metrics.svelte';
 
 	let { children }: { children: Snippet } = $props();
+
+	onMount(() => {
+		metrics.resetLastPageView();
+		metrics.trackVisitOnce();
+	});
 </script>
 
 <!--

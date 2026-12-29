@@ -1,5 +1,7 @@
 import { DRAWER_TABS, type BarRange, type DrawerTab } from '$lib/data/api';
 import { DEFAULT_PREFS } from '$lib/domain/account';
+import { rangeMetricFor, tabMetricFor } from '$lib/domain/metricsClient';
+import { metrics } from './metrics.svelte';
 
 /** The wire's list, re-exported rather than restated — see `DRAWER_TABS`. */
 export const TABS = DRAWER_TABS;
@@ -108,8 +110,50 @@ class TerminalState {
 	/** Insider register only: hide scheduled-plan and non-market rows. Same lifetime as the view. */
 	ownershipOpenMarketOnly = $state(false);
 
-	selectTab(tab: TabId): void {
+	selectTab(tab: TabId, opts?: { track?: boolean }): void {
+		if (tab === this.tab) return;
 		this.tab = tab;
+		if (opts?.track !== false) metrics.track(tabMetricFor(tab));
+	}
+
+	selectRange(range: BarRange): void {
+		if (range === this.range) return;
+		this.range = range;
+		metrics.track(rangeMetricFor(range));
+	}
+
+	toggleMean(id: 'mean20' | 'mean200'): void {
+		if (id === 'mean20') this.showMean20 = !this.showMean20;
+		else this.showMean200 = !this.showMean200;
+		metrics.track('chart.overlay_toggle');
+	}
+
+	toggleNotes(): void {
+		this.showNotes = !this.showNotes;
+		metrics.track('chart.overlay_toggle');
+	}
+
+	setEarningsView(view: 'table' | 'bars'): void {
+		if (view === this.earningsView) return;
+		this.earningsView = view;
+		metrics.track(view === 'bars' ? 'earnings.view_bars' : 'earnings.view_table');
+	}
+
+	setOwnershipView(view: 'insider' | 'institutional'): void {
+		if (view === this.ownershipView) return;
+		this.ownershipView = view;
+		metrics.track(view === 'insider' ? 'ownership.view_insider' : 'ownership.view_institutional');
+	}
+
+	setOwnershipOpenMarketOnly(only: boolean): void {
+		if (only === this.ownershipOpenMarketOnly) return;
+		this.ownershipOpenMarketOnly = only;
+		if (only) metrics.track('ownership.open_market_only');
+	}
+
+	setExpiry(date: string): void {
+		this.expiry = date;
+		metrics.track('chain.expiry_change');
 	}
 
 	/**

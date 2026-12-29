@@ -13,6 +13,7 @@ import {
 } from '$lib/domain/account';
 import { newListOffer, type NewListOffer } from '$lib/domain/plusKept';
 import { restoreSymbolAt, WATCHLIST_UNDO_MS, type WatchlistRemoval } from '$lib/domain/watchlistUndo';
+import { metrics } from './metrics.svelte';
 import { universe } from './universe.svelte';
 
 /**
@@ -161,6 +162,7 @@ class WatchlistState {
 			this.dismissUndo();
 		}
 		this.#sync();
+		metrics.track('watchlist.add');
 		return true;
 	}
 
@@ -171,6 +173,7 @@ class WatchlistState {
 			this.symbols.splice(i, 1);
 			this.#sync(listId);
 			this.#offerUndo({ seq: ++this.#undoSeq, symbol, listId, index: i });
+			metrics.track('watchlist.remove');
 		}
 	}
 
@@ -279,7 +282,11 @@ class WatchlistState {
 
 	/** Shows another of the account's lists. Remembered by the prefs watcher. */
 	select(id: string): void {
-		if (this.lists.some((list) => list.id === id)) this.activeId = id;
+		if (id === this.activeId) return;
+		if (this.lists.some((list) => list.id === id)) {
+			this.activeId = id;
+			metrics.track('watchlist.list_switch');
+		}
 	}
 
 	/**

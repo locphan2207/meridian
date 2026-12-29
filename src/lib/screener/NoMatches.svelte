@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { metrics } from '$lib/state/metrics.svelte';
 	import { screener } from '$lib/state/screener.svelte';
 
 	// The design's rule for this state: name the filter doing the damage and
@@ -10,7 +11,10 @@
 	const blocking = $derived(screener.result?.blocking);
 	const pill = $derived(blocking ? screener.pills[blocking.index] : undefined);
 	const activeCount = $derived(screener.query.filters.length);
-	const nav = (href: string) => goto(href, { keepFocus: true, noScroll: true });
+	const nav = (href: string) => {
+		metrics.track('screener.filter');
+		return goto(href, { keepFocus: true, noScroll: true });
+	};
 </script>
 
 <div class="no-matches">

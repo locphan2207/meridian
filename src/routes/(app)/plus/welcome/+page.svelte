@@ -88,7 +88,7 @@
 	function goBack(event: MouseEvent) {
 		event.preventDefault();
 		const pending = plus.takeReturn(back);
-		if (pending?.tab && pending.tab in TAB_LABELS) terminal.selectTab(pending.tab as TabId);
+		if (pending?.tab && pending.tab in TAB_LABELS) terminal.selectTab(pending.tab as TabId, { track: false });
 		void goto(back);
 	}
 </script>

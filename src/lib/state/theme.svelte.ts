@@ -5,6 +5,7 @@ import {
 	parseTheme,
 	type ThemeMode
 } from '$lib/domain/theme';
+import { metrics } from './metrics.svelte';
 
 /**
  * Reactive theme state for Obsidian Night (default) and Daylight Broadsheet
@@ -79,6 +80,7 @@ class ThemeState {
 
 	toggle(): void {
 		this.set(nextTheme(this.#mode));
+		metrics.track('theme.toggle');
 	}
 }
 
