@@ -209,4 +209,13 @@ describe('a pass', () => {
 		expect(warn).toHaveBeenCalledWith(expect.stringContaining('DEADLINE_EXCEEDED'));
 		warn.mockRestore();
 	});
+
+	it('reads per-company daily bars uncached while keeping the benchmark cached', async () => {
+		const w = new Warmer(0);
+		await w.pass();
+
+		expect(nasdaq.bars).toHaveBeenCalledWith('SPY', 400, undefined);
+		expect(nasdaq.bars).toHaveBeenCalledWith('AAA', 400, { cache: false });
+		expect(nasdaq.bars).toHaveBeenCalledWith('BBB', 400, { cache: false });
+	});
 });

@@ -163,7 +163,8 @@ fi
 # VM already has. So re-exporting the same key every time restarts nothing.
 #
 # SITE_URL needs setting only to send Stripe's customers somewhere other than
-# this site: without it, the VM sets it to https://<its domain>.
+# this site: without it, the VM sets it to https://<its domain>. NODE_OPTIONS
+# defaults on the VM to --max-old-space-size=384 unless overridden here.
 MANAGED=(
 	IDENTITY_PLATFORM_API_KEY
 	INGEST_TOKEN
@@ -189,6 +190,8 @@ MANAGED=(
 	METRICS_EMAIL_TO
 	METRICS_DIGEST_SCHEDULE
 	METRICS_EXCLUDE_EMAILS
+	NODE_OPTIONS
+	IN_PROCESS_JOBS
 )
 
 # What each variable will be after this release: `EFF_<NAME>`. Plain variables

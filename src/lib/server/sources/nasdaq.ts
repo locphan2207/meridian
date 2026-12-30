@@ -739,6 +739,16 @@ interface HistoricalBody {
 const isoToday = () => new Date().toISOString().slice(0, 10);
 const isoDaysAgo = (n: number) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
 
+export interface BarsOptions {
+	/**
+	 * Hold the fetched array in `cache.ts`. Defaults to `true` for interactive
+	 * callers; background sweeps like the screener column warmer pass `false`
+	 * so ~2,000 × 400-bar OHLCV arrays do not fill the shared cache only to be
+	 * reduced to three scalars and discarded.
+	 */
+	cache?: boolean;
+}
+
 /**
  * Daily OHLCV, oldest first.
  *
@@ -746,11 +756,11 @@ const isoDaysAgo = (n: number) => new Date(Date.now() - n * 864e5).toISOString()
  * weekends and holidays simply aren't in it, so asking for a year of bars means
  * asking for 365 days and receiving ~252.
  */
-export async function bars(symbol: string, days: number): Promise<Bar[]> {
+export async function bars(symbol: string, days: number, options?: BarsOptions): Promise<Bar[]> {
 	const klass = await assetClass(symbol);
 	if (!klass) return [];
 
-	return cached(`nasdaq:bars:${symbol}:${days}`, { ttl: BARS_TTL_MS }, async () => {
+	const load = async (): Promise<Bar[]> => {
 		const d = await get<HistoricalBody>(
 			`/quote/${encodeURIComponent(symbol)}/historical?assetclass=${klass}` +
 				`&fromdate=${isoDaysAgo(days)}&todate=${isoToday()}&limit=${Math.ceil(days) + 10}`,
@@ -780,7 +790,10 @@ export async function bars(symbol: string, days: number): Promise<Bar[]> {
 
 		// Nasdaq returns newest first; every indicator here reads forwards.
 		return out.sort((a, b) => (a.date < b.date ? -1 : 1));
-	});
+	};
+
+	if (options?.cache === false) return load();
+	return cached(`nasdaq:bars:${symbol}:${days}`, { ttl: BARS_TTL_MS }, load);
 }
 
 /**

@@ -36,10 +36,12 @@
  * A name is eight requests the first time — Nasdaq's asset-class, summary,
  * three valuation and two analyst reads, and its daily bars. The fundamentals among them are six-hour figures, and the warmer
  * keeps them for six hours itself (`fundamentalsFresh`) rather than leaving
- * that to `cache.ts`: the shared cache holds 2,000 entries, and the warmer
- * alone needs five a name, so the cache had always evicted them before the
- * next pass asked. A pass inside those six hours is a name's daily bars, the
- * asset-class read beneath them.
+ * that to `cache.ts`: the shared cache is tightly bounded (600 entries / 48 MiB),
+ * and the warmer alone touches ~2,000 names, so the cache would evict them before
+ * the next pass asked. Per-company daily bars are read with `{ cache: false }` so
+ * ~2,000 × 400-bar OHLCV arrays never enter `cache.ts`, while `BENCHMARK` (`SPY`)
+ * stays cached for both the pass and interactive callers. A pass inside those six
+ * hours is a name's daily bars and the asset-class read beneath them.
  *
  * Measured on 5 November 2026, during the session: a cold pass was 8 Nasdaq
  * requests a name, 16,030 in 67 minutes, ~4.0 a second, and Cboe's ~0.5 for
@@ -382,7 +384,7 @@ async function loadRow(
 			keep ? Promise.resolve(null) : nasdaq.valuation(sym),
 			keep ? Promise.resolve(null) : nasdaq.summary(sym),
 			keep ? Promise.resolve(null) : nasdaq.targets(sym),
-			dailyBars(sym, HISTORY_DAYS)
+			dailyBars(sym, HISTORY_DAYS, { cache: false })
 		]);
 
 		// Nasdaq refused every read it was asked for: an outage, not a name

@@ -107,6 +107,13 @@ write_env() {
 				echo "SITE_URL=https://${domain}"
 			fi
 
+			# Keep V8's old-space bounded so Node collects before pushing the
+			# container into Docker's --memory cap (leaving headroom for COS,
+			# Caddy and dockerd on small VMs). Overridable via env-NODE_OPTIONS.
+			if ! grep -qx env-NODE_OPTIONS <<<"$keys"; then
+				echo 'NODE_OPTIONS=--max-old-space-size=384'
+			fi
+
 			local key value
 			while IFS= read -r key; do
 				case "$key" in env-*) ;; *) continue ;; esac
@@ -159,6 +166,7 @@ prepare_app() {
 run_app() {
 	exec docker run --rm --name meridian \
 		--network "$NETWORK" \
+		--memory=512m \
 		--env-file "${STATE}/app.env" \
 		--log-opt max-size=10m --log-opt max-file=3 \
 		"$(cat "${STATE}/image")"
@@ -226,6 +234,7 @@ prepare_caddy() {
 run_caddy() {
 	exec docker run --rm --name caddy \
 		--network "$NETWORK" \
+		--memory=128m \
 		-p 80:80 -p 443:443 -p 443:443/udp \
 		-v "${STATE}/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" \
 		-v "${STATE}/caddy/data:/data" \
