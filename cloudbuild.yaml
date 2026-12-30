@@ -43,6 +43,7 @@ substitutions:
 
 options:
   logging: CLOUD_LOGGING_ONLY
-  machineType: E2_HIGHCPU_8
+  # Leave machineType unset to use the default e2-medium worker (2,500 free
+  # build-minutes/month vs zero free tier on E2_HIGHCPU_8; ~2.5 min vs ~1.5 min).
 
 timeout: 1200s
