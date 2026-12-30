@@ -6,17 +6,18 @@
  *   with `404` (`parseStreamQuery`).
  * - Caps concurrent open streams per client IP at `MAX_STREAMS_PER_IP` (`429`).
  * - Waits for `prices.ready()` (abort-aware so early disconnects release their
- *   IP slot immediately), subscribes before reading the initial seed frame so
- *   `hot` symbols already carry their 4-second `refreshMs`, coalesces bursts in
- *   a 500 ms window, sends `: ping` heartbeats every 20 s, and cleans up
- *   idempotently on abort or stream cancel.
+ *   IP slot immediately), subscribes before reading the initial seed frames so
+ *   `hot` symbols already carry their 4-second `refreshMs`, coalesces `tick`
+ *   and `extended` bursts in a shared 500 ms window, sends `: ping` heartbeats
+ *   every 20 s, and cleans up idempotently on abort or stream cancel.
  */
 
 import { json } from '@sveltejs/kit';
-import type { ApiPriceTick } from '$lib/data/api';
+import type { ApiExtended, ApiPriceTick } from '$lib/data/api';
 import {
 	STREAM_COALESCE_MS,
 	STREAM_HEARTBEAT_MS,
+	formatSseExtended,
 	formatSsePing,
 	formatSseTicks,
 	parseStreamQuery
@@ -114,6 +115,7 @@ export const GET: RequestHandler = async (event) => {
 	let pingTimer: ReturnType<typeof setInterval> | undefined;
 	let ctrl: ReadableStreamDefaultController<Uint8Array> | undefined;
 	const pending = new Map<string, ApiPriceTick>();
+	const pendingExtended = new Map<string, ApiExtended>();
 
 	const cleanup = () => {
 		if (closed) return;
@@ -127,6 +129,7 @@ export const GET: RequestHandler = async (event) => {
 			pingTimer = undefined;
 		}
 		pending.clear();
+		pendingExtended.clear();
 		signal.removeEventListener('abort', cleanup);
 		try {
 			unsubscribe?.();
@@ -152,10 +155,24 @@ export const GET: RequestHandler = async (event) => {
 
 	const flush = () => {
 		flushTimer = undefined;
-		if (closed || pending.size === 0) return;
-		const batch = [...pending.values()];
-		pending.clear();
-		enqueue(formatSseTicks(batch));
+		if (closed) return;
+		if (pending.size > 0) {
+			const batch = [...pending.values()];
+			pending.clear();
+			enqueue(formatSseTicks(batch));
+		}
+		if (!closed && pendingExtended.size > 0) {
+			const batch = [...pendingExtended.values()];
+			pendingExtended.clear();
+			enqueue(formatSseExtended(batch));
+		}
+	};
+
+	const armFlush = () => {
+		if (!flushTimer) {
+			flushTimer = setTimeout(flush, STREAM_COALESCE_MS);
+			flushTimer.unref?.();
+		}
 	};
 
 	const stream = new ReadableStream<Uint8Array>({
@@ -166,7 +183,7 @@ export const GET: RequestHandler = async (event) => {
 				return;
 			}
 
-			// Subscribe BEFORE reading the initial seed frame so hot symbols are
+			// Subscribe BEFORE reading the initial seed frames so hot symbols are
 			// already in the hot pool and report their effective hot refreshMs.
 			unsubscribe = prices.subscribe({
 				symbols: query.symbols,
@@ -174,18 +191,22 @@ export const GET: RequestHandler = async (event) => {
 				onTick(ticks) {
 					if (closed || ticks.length === 0) return;
 					for (const tick of ticks) pending.set(tick.symbol, tick);
-					if (!flushTimer) {
-						flushTimer = setTimeout(flush, STREAM_COALESCE_MS);
-						flushTimer.unref?.();
-					}
+					armFlush();
+				},
+				onExtended(ticks) {
+					if (closed || ticks.length === 0) return;
+					for (const tick of ticks) pendingExtended.set(tick.symbol, tick);
+					armFlush();
 				}
 			});
 
 			const initial = prices.ticksFor(query.symbols);
+			const initialExtended = prices.extendedTicksFor(query.symbols);
 			if (initial.length > 0) enqueue(formatSseTicks(initial));
+			if (initialExtended.length > 0) enqueue(formatSseExtended(initialExtended));
 			// Flush response headers immediately even when no requested symbol is held yet
 			// so Caddy and EventSource do not stall in CONNECTING for 20 s until the first ping.
-			else enqueue(formatSsePing());
+			if (initial.length === 0 && initialExtended.length === 0) enqueue(formatSsePing());
 
 			if (!closed) {
 				pingTimer = setInterval(() => {

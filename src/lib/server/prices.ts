@@ -32,9 +32,13 @@
  * - `prices(symbols)` → `Map` of the same, leaving out what is not held.
  * - `ticksFor(symbols)` → `ApiPriceTick[]` for symbols currently held, dot-spelled,
  *   with split-day close moves and effective hot cadence applied.
- * - `subscribe({ symbols, hot, onTick })` → registers an in-memory tick listener
- *   and ref-counts `hot` symbols into the bounded 4-second regular-session hot
- *   lane; returns an idempotent unsubscribe function.
+ * - `extendedTicksFor(symbols)` → `ApiExtended[]` for symbols with a validated
+ *   in-session extended-hours (`pre`, `post`, `night`) print, dot-spelled, with
+ *   current hot/tier cadence; stale out-of-session entries are dropped.
+ * - `subscribe({ symbols, hot, onTick, onExtended })` → registers an in-memory
+ *   listener and ref-counts `hot` symbols into the bounded 4-second hot lane
+ *   (regular session and extended `pre`/`post`/`night` windows); returns an
+ *   idempotent unsubscribe function.
  * - `ready()` → resolves once the fast tier's first sweep has finished,
  *   whatever it answered, so a read right after boot can wait for the store
  *   rather than meet an empty one. It never rejects.
@@ -51,8 +55,10 @@
  *
  * ## Configuration
  *
- * `PRICE_STORE_HOT_MS` (4 s, regular session only when SSE hot symbols are
- * subscribed), `PRICE_STORE_FAST_MS` (25 s), `PRICE_STORE_SLOW_MS` (5 min),
+ * `PRICE_STORE_HOT_MS` (4 s, regular and extended `pre`/`post`/`night` windows
+ * only while SSE hot symbols are subscribed; backs off to 5 min when Nasdaq
+ * answers `closed` on holidays, 0 req/s when idle, during 20:00–21:00 ET, or on
+ * weekends), `PRICE_STORE_FAST_MS` (25 s), `PRICE_STORE_SLOW_MS` (5 min),
  * `PRICE_STORE_OUTSIDE_MS` (0: outside the session, capture the close once and
  * rest — once the capture holds the last session's closes by Nasdaq's
  * calendar and gives most names a move; one that holds another session's, or
@@ -67,10 +73,10 @@
  *
  * The process's store is built from the live sources on first use, except
  * under Vitest, where none is built: `price()` answers nothing, `promote()`
- * and `start()` do nothing, `ticksFor()` returns `[]`, `subscribe()` returns a
- * no-op, and a suite that needs a store installs one over fake sources with
- * `setPriceStore()` — the seam `accounts/drivers.ts` and `history/drivers.ts`
- * use.
+ * and `start()` do nothing, `ticksFor()` and `extendedTicksFor()` return `[]`,
+ * `subscribe()` returns a no-op, and a suite that needs a store installs one
+ * over fake sources with `setPriceStore()` — the seam `accounts/drivers.ts`
+ * and `history/drivers.ts` use.
  *
  * ## Sharing the gate
  *
@@ -98,12 +104,17 @@
  * hold yet is priced at once in a one-batch read rather than at the next sweep.
  */
 
-import type { ApiPriceTick } from '$lib/data/api';
+import type { ApiExtended, ApiPriceTick } from '$lib/data/api';
+import { extendedSessionDate, inExtendedSession } from '$lib/domain/extendedPrint';
 import { easternOf } from '$lib/domain/intraday';
 import { captureSettled, lastSessionDate, screenerBasis } from '$lib/domain/lastSession';
 import {
+	EXTENDED_CLOSED_PROBE_MS,
 	HOT_MAX,
 	effectiveHotCadenceMs,
+	extendedChanged,
+	extractExtendedTick,
+	hotWindow,
 	planHotTick,
 	tickChanged
 } from '$lib/domain/priceStream';
@@ -140,7 +151,7 @@ import * as ssga from './sources/ssga';
 /* ---- Configuration ------------------------------------------------------ */
 
 export interface StoreConfig {
-	/** Regular-session hot-lane cadence for actively viewed/tape SSE symbols, ms. */
+	/** Hot-lane cadence for actively viewed/tape SSE symbols (regular and extended windows), ms. */
 	hotMs: number;
 	fastMs: number;
 	slowMs: number;
@@ -347,10 +358,12 @@ export interface PriceSubscription {
 	symbols: readonly string[];
 	hot?: readonly string[];
 	onTick: (ticks: ApiPriceTick[]) => void;
+	onExtended?: (ticks: ApiExtended[]) => void;
 }
 
 interface Subscriber {
 	onTick: (ticks: ApiPriceTick[]) => void;
+	onExtended?: (ticks: ApiExtended[]) => void;
 }
 
 export interface TierStatus {
@@ -430,6 +443,8 @@ export class PriceStore {
 	readonly #hotCounts = new Map<string, number>();
 	readonly #hotCheckedAt = new Map<string, number>();
 	readonly #lastTick = new Map<string, ApiPriceTick>();
+	readonly #extended = new Map<string, ApiExtended>();
+	readonly #lastExtended = new Map<string, ApiExtended>();
 	#hotRunning: Promise<HotSweepReport> | undefined;
 	readonly #hotState: {
 		lastStart?: number;
@@ -530,8 +545,28 @@ export class PriceStore {
 	}
 
 	/**
-	 * Subscribes to changed ticks for `symbols` and ref-counts `hot` symbols
-	 * into the bounded 4-second regular-session hot pool. Returns an idempotent
+	 * Current validated extended-hours prints for `symbols`, dot-spelled, with
+	 * `refreshMs` reflecting the current hot-pool or tier cadence. Expired
+	 * out-of-session entries are dropped rather than seeded.
+	 */
+	extendedTicksFor(symbols: readonly string[]): ApiExtended[] {
+		const out: ApiExtended[] = [];
+		const seen = new Set<string>();
+		const now = new Date(this.deps.now());
+		for (const s of symbols) {
+			const key = spell(s);
+			if (!key || seen.has(key)) continue;
+			seen.add(key);
+			const ext = this.#extendedFor(key, now);
+			if (ext) out.push(ext);
+		}
+		return out;
+	}
+
+	/**
+	 * Subscribes to changed ticks and extended prints for `symbols` and
+	 * ref-counts `hot` symbols into the bounded 4-second hot pool (regular
+	 * session and extended `pre`/`post`/`night` windows). Returns an idempotent
 	 * unsubscribe function.
 	 */
 	subscribe(opts: PriceSubscription): () => void {
@@ -546,14 +581,15 @@ export class PriceStore {
 			if (key) hotSet.add(key);
 		}
 
-		const sub: Subscriber = { onTick: opts.onTick };
+		const sub: Subscriber = { onTick: opts.onTick, onExtended: opts.onExtended };
 
-		// Register hot ref-counts first so initial #lastTick seeds reflect hot cadenceMs.
+		// Register hot ref-counts first so initial #lastTick / #lastExtended seeds reflect hot cadenceMs.
 		for (const key of hotSet) {
 			this.#hotCounts.set(key, (this.#hotCounts.get(key) ?? 0) + 1);
 			if (!this.#held.has(key) && !this.#priming.has(key)) void this.#prime(key);
 		}
 
+		const now = new Date(this.deps.now());
 		for (const key of symSet) {
 			let set = this.#listeners.get(key);
 			if (!set) {
@@ -564,6 +600,10 @@ export class PriceStore {
 			if (!this.#lastTick.has(key)) {
 				const current = this.#buildTick(key);
 				if (current) this.#lastTick.set(key, current);
+			}
+			if (!this.#lastExtended.has(key)) {
+				const currentExt = this.#extendedFor(key, now);
+				if (currentExt) this.#lastExtended.set(key, currentExt);
 			}
 		}
 
@@ -578,6 +618,7 @@ export class PriceStore {
 				if (set.size === 0) {
 					this.#listeners.delete(key);
 					this.#lastTick.delete(key);
+					this.#lastExtended.delete(key);
 				}
 			}
 			for (const key of hotSet) {
@@ -595,6 +636,113 @@ export class PriceStore {
 	#buildTick(key: string): ApiPriceTick | undefined {
 		const p = onSplitDay(this.price(key));
 		return p ? tickOf(p) : undefined;
+	}
+
+	#closeOf(key: string): { date: string; px: number } | undefined {
+		const stored = onSplitDay(this.price(key));
+		if (stored?.basis === 'close' && stored.closeDate) {
+			return { date: stored.closeDate, px: stored.px };
+		}
+		if (!stored) {
+			const entry = this.#held.get(key);
+			if (entry?.lastClose !== undefined && entry.closeDate) {
+				return { date: entry.closeDate, px: entry.lastClose };
+			}
+		}
+		return undefined;
+	}
+
+	#extendedFor(key: string, now: Date): ApiExtended | undefined {
+		const ext = this.#extended.get(key);
+		if (!ext) return undefined;
+		if (ext.session === 'closed' || ext.tradedAt === undefined) {
+			this.#extended.delete(key);
+			return undefined;
+		}
+		const close = this.#closeOf(key);
+		const sessionDate = extendedSessionDate(ext.session, close?.date, now);
+		if (!inExtendedSession(ext.session, ext.tradedAt, sessionDate, undefined, now)) {
+			this.#extended.delete(key);
+			return undefined;
+		}
+		const refreshMs = this.#hotCounts.has(key)
+			? effectiveHotCadenceMs(this.#hotCounts.size, this.config.hotMs, HOT_MAX)
+			: this.#cadence(this.#tierOf(key));
+		return ext.refreshMs === refreshMs ? ext : { ...ext, refreshMs };
+	}
+
+	#updateExtended(
+		result: Extract<BatchResult, { quotes: ReadonlyMap<string, Quoted> }>,
+		now: number
+	): void {
+		const bySub = new Map<Subscriber, ApiExtended[]>();
+		const queue = (subs: Set<Subscriber>, tick: ApiExtended) => {
+			for (const sub of subs) {
+				if (!sub.onExtended) continue;
+				let batch = bySub.get(sub);
+				if (!batch) {
+					batch = [];
+					bySub.set(sub, batch);
+				}
+				batch.push(tick);
+			}
+		};
+
+		const nowDate = new Date(now);
+		for (const [key, q] of result.quotes) {
+			if (q.session === 'regular') {
+				const hadExtended = this.#extended.delete(key);
+				const subs = this.#listeners.get(key);
+				if (subs && subs.size > 0) {
+					const prev = this.#lastExtended.get(key);
+					if (hadExtended || (prev && prev.session !== 'closed')) {
+						const closedTick: ApiExtended = {
+							symbol: key.replace('/', '.'),
+							session: 'closed',
+							at: now
+						};
+						if (extendedChanged(prev, closedTick)) {
+							this.#lastExtended.set(key, closedTick);
+							queue(subs, closedTick);
+						}
+					}
+				}
+				continue;
+			}
+
+			if (q.session !== 'pre' && q.session !== 'post' && q.session !== 'night') continue;
+
+			const close = this.#closeOf(key);
+			const refreshMs = this.#hotCounts.has(key)
+				? effectiveHotCadenceMs(this.#hotCounts.size, this.config.hotMs, HOT_MAX)
+				: this.#cadence(this.#tierOf(key));
+			const ext = extractExtendedTick({
+				symbol: key,
+				quote: q,
+				close,
+				now: nowDate,
+				refreshMs
+			});
+			if (!ext) continue;
+
+			this.#extended.set(key, ext);
+			const subs = this.#listeners.get(key);
+			if (subs && subs.size > 0) {
+				const prev = this.#lastExtended.get(key);
+				if (extendedChanged(prev, ext)) {
+					this.#lastExtended.set(key, ext);
+					queue(subs, ext);
+				}
+			}
+		}
+
+		for (const [sub, ticks] of bySub) {
+			try {
+				sub.onExtended?.(ticks);
+			} catch {
+				// One broken listener must never sink others or abort a sweep.
+			}
+		}
 	}
 
 	#emitFor(symbols: readonly string[]): void {
@@ -695,8 +843,12 @@ export class PriceStore {
 			const klass = await this.#classOf(symbol);
 			if (!klass) return;
 			const result = await this.#read([{ symbol, klass }], 0);
-			merge(this.#held, [result], this.deps.now());
-			if (!('error' in result)) this.#emitFor(result.symbols);
+			const now = this.deps.now();
+			merge(this.#held, [result], now);
+			if (!('error' in result)) {
+				this.#updateExtended(result, now);
+				this.#emitFor(result.symbols);
+			}
 		} catch {
 			// The next fast sweep will try again.
 		} finally {
@@ -750,10 +902,15 @@ export class PriceStore {
 	#hotDue(now: number): boolean {
 		if (this.#hotRunning !== undefined) return false;
 		if (this.#hotCounts.size === 0) return false;
-		if (!this.#live(now)) return false;
+		const window = hotWindow(this.deps.clock(now), this.#state.fast.lastSession);
+		if (!window) return false;
 		const holdUntil = this.deps.refusal()?.until;
 		if (holdUntil !== undefined && holdUntil > now) return false;
-		return this.#hotState.lastStart === undefined || now - this.#hotState.lastStart >= this.config.hotMs;
+		const cadence =
+			window === 'extended' && this.#hotState.last?.session === 'closed'
+				? Math.max(this.config.hotMs, EXTENDED_CLOSED_PROBE_MS)
+				: this.config.hotMs;
+		return this.#hotState.lastStart === undefined || now - this.#hotState.lastStart >= cadence;
 	}
 
 	#cadence(t: Tier): number {
@@ -949,7 +1106,8 @@ export class PriceStore {
 		await Promise.all(
 			groups.map(async (asked) => {
 				const result = await this.#read(asked, 0);
-				const count = merge(this.#held, [result], this.deps.now());
+				const now = this.deps.now();
+				const count = merge(this.#held, [result], now);
 				report.priced += count.priced;
 				report.unanswered += count.unanswered;
 				if ('error' in result) {
@@ -960,6 +1118,7 @@ export class PriceStore {
 					}`;
 				} else {
 					for (const q of result.quotes.values()) sessions.push(q.session);
+					this.#updateExtended(result, now);
 					this.#emitFor(result.symbols);
 				}
 			})
@@ -1044,7 +1203,8 @@ export class PriceStore {
 		await Promise.all(
 			groups.map(async (asked) => {
 				for (const result of await this.#readSplitting(asked, priority)) {
-					const count = merge(this.#held, [result], this.deps.now());
+					const now = this.deps.now();
+					const count = merge(this.#held, [result], now);
 					report.priced += count.priced;
 					report.unanswered += count.unanswered;
 					if (count.behind) report.behind = (report.behind ?? 0) + count.behind;
@@ -1057,6 +1217,7 @@ export class PriceStore {
 						}`;
 					} else {
 						for (const q of result.quotes.values()) sessions.push(q.session);
+						this.#updateExtended(result, now);
 						this.#emitFor(result.symbols);
 					}
 				}
@@ -1290,7 +1451,12 @@ export function ticksFor(symbols: readonly string[]): ApiPriceTick[] {
 	return instance()?.ticksFor(symbols) ?? [];
 }
 
-/** Subscribes to tick changes and ref-counts `hot` symbols; no-op when no store is installed. */
+/** Current validated extended-hours prints for `symbols` (dot-spelled, current hot/tier cadence). */
+export function extendedTicksFor(symbols: readonly string[]): ApiExtended[] {
+	return instance()?.extendedTicksFor(symbols) ?? [];
+}
+
+/** Subscribes to tick and extended-print changes and ref-counts `hot` symbols; no-op when no store is installed. */
 export function subscribe(opts: PriceSubscription): () => void {
 	return instance()?.subscribe(opts) ?? (() => {});
 }

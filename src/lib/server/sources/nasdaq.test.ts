@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { stampInstant } from '$lib/domain/extendedPrint';
 import { UpstreamError } from '../http';
 import {
 	calendarPrints,
@@ -312,6 +313,58 @@ describe('parseWatchlist', () => {
 		// Nor during the session.
 		const regular = { ...post, lastTradeTimestamp: 'Nov 6, 2026 3:12 PM ET', marketStatus: 'Market Open' };
 		expect(parseWatchlist(['AAPL'], [regular])[0].prevClose).toBeUndefined();
+	});
+
+	it('populates tradedAt for dated pre/post/night rows and omits it for date-only, closed, and regular rows', () => {
+		const post = {
+			symbol: 'AAPL',
+			lastSalePrice: '$341.90',
+			netChange: '-0.47',
+			percentageChange: '-0.14%',
+			lastTradeTimestamp: 'Nov 6, 2026 4:38 PM ET',
+			marketStatus: 'After Hours'
+		};
+		const pre = {
+			...post,
+			lastTradeTimestamp: 'Nov 9, 2026 7:02 AM ET',
+			marketStatus: 'Pre Market'
+		};
+		const night = {
+			...post,
+			lastTradeTimestamp: 'Dec 10, 2026 9:40 PM ET',
+			marketStatus: 'PRE_MID_GT'
+		};
+		const dateOnly = {
+			...post,
+			lastTradeTimestamp: 'Nov 4, 2026',
+			marketStatus: 'Pre Market'
+		};
+		const closed = {
+			...post,
+			lastTradeTimestamp: 'Nov 6, 2026 4:38 PM ET',
+			marketStatus: 'Market Closed'
+		};
+		const regular = {
+			...post,
+			lastTradeTimestamp: 'Nov 6, 2026 3:12 PM ET',
+			marketStatus: 'Market Open'
+		};
+
+		expect(parseWatchlist(['AAPL'], [post])[0].tradedAt).toBe(stampInstant('Nov 6, 2026 4:38 PM ET'));
+		expect(parseWatchlist(['AAPL'], [pre])[0].tradedAt).toBe(stampInstant('Nov 9, 2026 7:02 AM ET'));
+		expect(parseWatchlist(['AAPL'], [night])[0].tradedAt).toBe(stampInstant('Dec 10, 2026 9:40 PM ET'));
+
+		const [qDateOnly] = parseWatchlist(['AAPL'], [dateOnly]);
+		expect(qDateOnly.tradedAt).toBeUndefined();
+		expect('tradedAt' in qDateOnly).toBe(false);
+
+		const [qClosed] = parseWatchlist(['AAPL'], [closed]);
+		expect(qClosed.tradedAt).toBeUndefined();
+		expect('tradedAt' in qClosed).toBe(false);
+
+		const [qRegular] = parseWatchlist(['AAPL'], [regular]);
+		expect(qRegular.tradedAt).toBeUndefined();
+		expect('tradedAt' in qRegular).toBe(false);
 	});
 
 	it('reads the price, the move and the volume', () => {

@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import type { ApiPriceTick } from '$lib/data/api';
+import type { ApiExtended, ApiPriceTick } from '$lib/data/api';
+import { stampInstant } from '$lib/domain/extendedPrint';
+import { EXTENDED_CLOSED_PROBE_MS } from '$lib/domain/priceStream';
 import { GateClosed } from './gate';
 import { UpstreamError } from './http';
 import { parseWatchlist } from './sources/nasdaq';
@@ -7,6 +9,7 @@ import { NIGHT_0132, NIGHT_2142, NIGHT_SYMBOLS, PAUSE_2030, THURSDAY_CLOSE } fro
 import {
 	Lane,
 	PriceStore,
+	extendedTicksFor,
 	price,
 	promote,
 	ready,
@@ -716,34 +719,53 @@ describe('PriceStore hot lane & broadcaster', () => {
 		expect(store.price('S00')!.cadenceMs).toBe(25_000);
 	});
 
-	it('sends zero hot requests when idle or outside the regular session', async () => {
+	it('sends zero hot requests when idle, during the 20:00–21:00 ET pause, or on weekends', async () => {
 		let nowMs = Date.UTC(2026, 10, 4, 16, 0, 0);
+		let weekday = 3;
 		let minutes = 11 * 60;
 		const f = fakes({
 			now: runningClock(() => nowMs),
-			clock: () => ({ weekday: 3, minutes })
+			clock: () => ({ weekday, minutes })
 		});
 		const store = new PriceStore({ ...config }, f.deps);
 		await store.sweep('fast');
 		await store.sweep('slow');
 		f.calls.length = 0;
 
-		// Idle in session: zero hot requests.
+		// Idle in regular session: zero hot requests.
 		nowMs += 5_000;
 		store.tick();
 		await Promise.resolve();
 		expect(store.status().hot.sweeps).toBe(0);
 		expect(f.calls).toHaveLength(0);
 
-		// Outside regular session (18:00 ET) with hot symbols subscribed: zero hot requests.
+		// Idle in extended hours (18:00 ET): zero hot requests.
 		minutes = 18 * 60;
+		nowMs += 5_000;
+		store.tick();
+		await Promise.resolve();
+		expect(store.status().hot.sweeps).toBe(0);
+		expect(f.calls).toHaveLength(0);
+
+		// 20:00–21:00 ET pause with hot symbols subscribed: zero hot requests.
+		minutes = 20 * 60 + 30;
 		const unsub = store.subscribe({ symbols: ['S0', 'SPY'], hot: ['S0', 'SPY'], onTick: () => {} });
 		nowMs += 5_000;
 		store.tick();
 		await Promise.resolve();
 		expect(store.status().hot.sweeps).toBe(0);
-		// Outside session, live is false so cadenceMs stays the tier cadence.
+		expect(f.calls).toHaveLength(0);
+		// Outside regular session, live is false so regular-headline cadenceMs stays the tier cadence.
 		expect(store.price('S0')!.cadenceMs).toBe(25_000);
+
+		// Weekend (Saturday 14:00 ET) with hot symbols subscribed: zero hot requests.
+		weekday = 6;
+		minutes = 14 * 60;
+		nowMs += 5_000;
+		store.tick();
+		await Promise.resolve();
+		expect(store.status().hot.sweeps).toBe(0);
+		expect(f.calls).toHaveLength(0);
 		unsub();
 	});
 
@@ -1006,10 +1028,395 @@ describe('PriceStore hot lane & broadcaster', () => {
 		unsub();
 	});
 
-	it('module ticksFor and subscribe are safe no-ops under Vitest without an installed store', () => {
+	it('runs 4s hot sweeps during pre/post/night windows while keeping #held on the regular close', async () => {
+		// Friday 6 Nov 2026 16:40 ET (EST = UTC-5 -> 21:40 UTC)
+		let nowMs = Date.UTC(2026, 10, 6, 21, 40, 0);
+		let weekday = 5;
+		let minutes = 16 * 60 + 40;
+		let mode: 'post1' | 'post2' | 'pre' | 'night' = 'post1';
+
+		const f = fakes({
+			roster: async () => ['AAPL'],
+			members: async () => [],
+			funds: [],
+			now: runningClock(() => nowMs),
+			clock: () => ({ weekday, minutes }),
+			quoteBatch: async (asked) => {
+				f.calls.push(asked);
+				return asked.map((a) => {
+					if (mode === 'post1') {
+						return {
+							symbol: a.symbol,
+							px: 341.9,
+							pct: -0.14,
+							change: -0.47,
+							session: 'post' as const,
+							lastClose: 342.37,
+							closeDate: '2026-11-06',
+							tradedAt: stampInstant('Nov 6, 2026 4:38 PM ET')
+						};
+					}
+					if (mode === 'post2') {
+						return {
+							symbol: a.symbol,
+							px: 343.0,
+							pct: 0.18,
+							change: 0.63,
+							session: 'post' as const,
+							lastClose: 342.37,
+							closeDate: '2026-11-06',
+							tradedAt: stampInstant('Nov 6, 2026 4:39 PM ET')
+						};
+					}
+					if (mode === 'pre') {
+						return {
+							symbol: a.symbol,
+							px: 345.0,
+							pct: 0.77,
+							change: 2.63,
+							session: 'pre' as const,
+							lastClose: 342.37,
+							tradedAt: stampInstant('Nov 9, 2026 7:02 AM ET')
+						};
+					}
+					return {
+						symbol: a.symbol,
+						px: 344.5,
+						pct: 0.62,
+						change: 2.13,
+						session: 'night' as const,
+						lastClose: 342.37,
+						closeDate: '2026-11-09',
+						tradedAt: stampInstant('Nov 9, 2026 9:15 PM ET')
+					};
+				});
+			},
+			join: async () => ({
+				basis: 'previous',
+				date: '2026-11-06',
+				last: '2026-11-06',
+				screened: () => ({ close: 344.17 })
+			})
+		});
+
+		const store = new PriceStore({ ...config }, f.deps);
+		await store.sweep('fast');
+		f.calls.length = 0;
+
+		// Regular headline stays locked to the official close, never the after-hours print.
+		expect(store.price('AAPL')).toMatchObject({
+			px: 342.37,
+			basis: 'close',
+			closeDate: '2026-11-06',
+			cadenceMs: 25_000
+		});
+
+		const tickUpdates: ApiPriceTick[][] = [];
+		const extUpdates: ApiExtended[][] = [];
+		const unsub = store.subscribe({
+			symbols: ['AAPL'],
+			hot: ['AAPL'],
+			onTick: (t) => tickUpdates.push(t),
+			onExtended: (e) => extUpdates.push(e)
+		});
+
+		// Seeded extendedTicksFor carries hot refreshMs (4s) and close-based move.
+		expect(store.extendedTicksFor(['AAPL'])).toEqual([
+			expect.objectContaining({
+				symbol: 'AAPL',
+				session: 'post',
+				px: 341.9,
+				change: -0.47,
+				pct: -0.14,
+				tradedAt: stampInstant('Nov 6, 2026 4:38 PM ET'),
+				refreshMs: 4_000
+			})
+		]);
+
+		// Tick 1 (unchanged print): hot sweep runs in post window, emits neither tick nor duplicate extended.
+		nowMs += 200;
+		store.tick();
+		await new Promise((r) => setTimeout(r, 40));
+		expect(store.status().hot.sweeps).toBe(1);
+		expect(tickUpdates).toHaveLength(0);
+		expect(extUpdates).toHaveLength(0);
+
+		// Before 4s elapses: no second hot sweep yet.
+		nowMs += 3_000;
+		store.tick();
+		await Promise.resolve();
+		expect(store.status().hot.sweeps).toBe(1);
+
+		// At +4s with a new after-hours print: broadcasts onExtended, leaves regular close untouched.
+		mode = 'post2';
+		nowMs += 1_500;
+		store.tick();
+		await new Promise((r) => setTimeout(r, 40));
+		expect(store.status().hot.sweeps).toBe(2);
+		expect(tickUpdates).toHaveLength(0);
+		expect(extUpdates).toHaveLength(1);
+		expect(extUpdates[0][0]).toMatchObject({
+			symbol: 'AAPL',
+			session: 'post',
+			px: 343.0,
+			change: 0.63,
+			pct: 0.18,
+			tradedAt: stampInstant('Nov 6, 2026 4:39 PM ET'),
+			refreshMs: 4_000
+		});
+		expect(store.price('AAPL')).toMatchObject({ px: 342.37, basis: 'close', closeDate: '2026-11-06' });
+
+		// Pre-market window (Mon 9 Nov 2026 07:05 ET): hot sweep fires on tick().
+		mode = 'pre';
+		nowMs = Date.UTC(2026, 10, 9, 12, 5, 0);
+		weekday = 1;
+		minutes = 7 * 60 + 5;
+		store.tick();
+		await new Promise((r) => setTimeout(r, 40));
+		expect(store.status().hot.sweeps).toBe(3);
+		expect(extUpdates.at(-1)![0]).toMatchObject({
+			symbol: 'AAPL',
+			session: 'pre',
+			px: 345.0,
+			change: 2.63,
+			pct: 0.77,
+			refreshMs: 4_000
+		});
+
+		// Night window (Mon 9 Nov 2026 21:20 ET): hot sweep fires on tick().
+		mode = 'night';
+		nowMs = Date.UTC(2026, 10, 10, 2, 20, 0);
+		weekday = 1;
+		minutes = 21 * 60 + 20;
+		store.tick();
+		await new Promise((r) => setTimeout(r, 40));
+		expect(store.status().hot.sweeps).toBe(4);
+		expect(extUpdates.at(-1)![0]).toMatchObject({
+			symbol: 'AAPL',
+			session: 'night',
+			px: 344.5,
+			refreshMs: 4_000
+		});
+		expect(store.price('AAPL')!.basis).toBe('close');
+
+		unsub();
+	});
+
+	it('backs off extended hot sweeps to 5 minutes when Nasdaq answers closed on a holiday', async () => {
+		// Thursday 26 Nov 2026 07:00 ET (Thanksgiving holiday, inside pre-market clock window)
+		let nowMs = Date.UTC(2026, 10, 26, 12, 0, 0);
+		const f = fakes({
+			roster: async () => ['S0'],
+			members: async () => [],
+			funds: [],
+			now: runningClock(() => nowMs),
+			clock: () => ({ weekday: 4, minutes: 7 * 60 }),
+			quoteBatch: async (asked) => {
+				f.calls.push(asked);
+				return asked.map((a) => ({
+					symbol: a.symbol,
+					px: 100,
+					pct: 0.5,
+					session: 'closed' as const,
+					lastClose: 100,
+					closeDate: '2026-11-25'
+				}));
+			}
+		});
+		const store = new PriceStore({ ...config }, f.deps);
+		await store.sweep('fast');
+		f.calls.length = 0;
+
+		const unsub = store.subscribe({ symbols: ['S0'], hot: ['S0'], onTick: () => {} });
+
+		// Initial extended-window probe runs immediately and sees session: 'closed'.
+		nowMs += 200;
+		store.tick();
+		await new Promise((r) => setTimeout(r, 40));
+		expect(store.status().hot.sweeps).toBe(1);
+		expect(store.status().hot.last?.session).toBe('closed');
+
+		// 4 s and 4m59s later: still backed off (no extra probes).
+		nowMs += 4_500;
+		store.tick();
+		await Promise.resolve();
+		expect(store.status().hot.sweeps).toBe(1);
+
+		nowMs += EXTENDED_CLOSED_PROBE_MS - 10_000;
+		store.tick();
+		await Promise.resolve();
+		expect(store.status().hot.sweeps).toBe(1);
+
+		// Past EXTENDED_CLOSED_PROBE_MS (5 min): probe runs again.
+		nowMs += 10_000;
+		store.tick();
+		await new Promise((r) => setTimeout(r, 40));
+		expect(store.status().hot.sweeps).toBe(2);
+
+		unsub();
+	});
+
+	it('keeps regular close in #held via keepsClose while extracting live Night Session prints into #extended', async () => {
+		let nowMs = Date.UTC(2026, 11, 11, 1, 30, 0); // Thu 10 Dec 2026 20:30 ET
+		let minutes = 20 * 60 + 30;
+		let rows = PAUSE_2030;
+
+		const f = fakes({
+			roster: async () => [...NIGHT_SYMBOLS],
+			members: async () => [],
+			funds: [],
+			now: runningClock(() => nowMs),
+			clock: () => ({ weekday: 4, minutes }),
+			quoteBatch: async (asked) => parseWatchlist(asked.map((a) => a.symbol), rows),
+			join: async () => ({
+				basis: 'last',
+				date: '2026-12-10',
+				last: '2026-12-10',
+				screened: (s) => (THURSDAY_CLOSE[s] ? { close: THURSDAY_CLOSE[s], pct: -3.09 } : undefined)
+			})
+		});
+		const store = new PriceStore({ ...config }, f.deps);
+		await store.sweep('fast');
+
+		expect(store.price('AAPL')).toMatchObject({
+			px: 341.39,
+			basis: 'close',
+			closeDate: '2026-12-10'
+		});
+		expect(store.extendedTicksFor(['AAPL', 'KRUS'])).toEqual([]);
+
+		const extSeen: ApiExtended[][] = [];
+		const tickSeen: ApiPriceTick[][] = [];
+		const unsub = store.subscribe({
+			symbols: ['AAPL', 'KRUS'],
+			hot: ['AAPL', 'KRUS'],
+			onTick: (t) => tickSeen.push(t),
+			onExtended: (e) => extSeen.push(e)
+		});
+
+		// Enter Night Session at 21:42 ET (Thu 10 Dec 2026 21:42 ET = 11 Dec 02:42 UTC).
+		rows = NIGHT_2142;
+		nowMs = Date.UTC(2026, 11, 11, 2, 42, 0);
+		minutes = 21 * 60 + 42;
+		await store.sweepHot();
+
+		// Regular close in #held is 100% preserved by keepsClose (zero onTick churn).
+		expect(store.price('AAPL')).toMatchObject({
+			px: 341.39,
+			basis: 'close',
+			closeDate: '2026-12-10'
+		});
+		expect(tickSeen).toHaveLength(0);
+
+		// AAPL traded at 9:42 PM ET -> extracted into #extended and broadcast with move vs 341.39 close.
+		// KRUS last traded at 7:30 PM ET (outside night) -> rejected and absent.
+		expect(extSeen).toHaveLength(1);
+		expect(extSeen[0]).toEqual([
+			expect.objectContaining({
+				symbol: 'AAPL',
+				session: 'night',
+				px: 340.55,
+				change: -0.84,
+				pct: -0.25,
+				tradedAt: stampInstant('Dec 10, 2026 9:42 PM ET'),
+				refreshMs: 4_000
+			})
+		]);
+		expect(store.extendedTicksFor(['AAPL', 'KRUS']).map((e) => e.symbol)).toEqual(['AAPL']);
+
+		unsub();
+	});
+
+	it('emits session: closed on extended -> regular transition and drops expired prints in extendedTicksFor', async () => {
+		// Mon 9 Nov 2026 09:28 ET (pre-market)
+		let nowMs = Date.UTC(2026, 10, 9, 14, 28, 0);
+		let minutes = 9 * 60 + 28;
+		let isRegular = false;
+
+		const f = fakes({
+			roster: async () => ['AAPL'],
+			members: async () => ['BRK/B'],
+			funds: [],
+			now: runningClock(() => nowMs),
+			clock: () => ({ weekday: 1, minutes }),
+			quoteBatch: async (asked) =>
+				asked.map((a) =>
+					isRegular
+						? {
+								symbol: a.symbol,
+								px: 505,
+								pct: 1,
+								change: 5,
+								volume: 10_000,
+								session: 'regular' as const
+							}
+						: {
+								symbol: a.symbol,
+								px: 503,
+								pct: 0.6,
+								change: 3,
+								session: 'pre' as const,
+								lastClose: 500,
+								closeDate: '2026-11-06',
+								tradedAt: stampInstant('Nov 9, 2026 9:27 AM ET')
+							}
+				),
+			join: async () => ({
+				basis: 'previous',
+				date: '2026-11-06',
+				last: '2026-11-06',
+				screened: () => ({ close: 495 })
+			})
+		});
+
+		const store = new PriceStore({ ...config }, f.deps);
+		await store.sweep('fast');
+
+		const extSeen: ApiExtended[][] = [];
+		const uGood = store.subscribe({
+			symbols: ['BRK.B'],
+			hot: ['BRK.B'],
+			onTick: () => {},
+			onExtended: (e) => extSeen.push(e)
+		});
+		const uBad = store.subscribe({
+			symbols: ['BRK.B'],
+			onTick: () => {},
+			onExtended: () => {
+				throw new Error('broken extended listener');
+			}
+		});
+
+		expect(store.extendedTicksFor(['BRK.B', 'AAPL']).map((e) => e.symbol)).toEqual(['BRK.B', 'AAPL']);
+
+		// Transition to regular session at 09:31 ET -> emits session: 'closed' once for BRK.B (despite throwing sibling).
+		isRegular = true;
+		nowMs = Date.UTC(2026, 10, 9, 14, 31, 0);
+		minutes = 9 * 60 + 31;
+		await store.sweepHot();
+		expect(extSeen).toHaveLength(1);
+		expect(extSeen[0]).toEqual([expect.objectContaining({ symbol: 'BRK.B', session: 'closed' })]);
+		expect(extSeen[0][0].at).toBeGreaterThanOrEqual(nowMs);
+		expect(store.extendedTicksFor(['BRK.B'])).toEqual([]);
+
+		// Subsequent regular hot sweep does not emit a duplicate session: 'closed'.
+		nowMs += 4_000;
+		await store.sweepHot();
+		expect(extSeen).toHaveLength(1);
+
+		// AAPL was not in the hot sweep so it still holds Nov 9's pre print; advancing to next day drops it on read.
+		nowMs = Date.UTC(2026, 10, 10, 12, 5, 0); // Tue 10 Nov 2026 07:05 ET
+		expect(store.extendedTicksFor(['AAPL'])).toEqual([]);
+
+		uBad();
+		uGood();
+	});
+
+	it('module ticksFor, extendedTicksFor, and subscribe are safe no-ops under Vitest without an installed store', () => {
 		setPriceStore(undefined);
 		expect(ticksFor(['AAPL', 'SPY'])).toEqual([]);
-		const unsub = subscribe({ symbols: ['AAPL'], hot: ['AAPL'], onTick: () => {} });
+		expect(extendedTicksFor(['AAPL', 'SPY'])).toEqual([]);
+		const unsub = subscribe({ symbols: ['AAPL'], hot: ['AAPL'], onTick: () => {}, onExtended: () => {} });
 		expect(() => unsub()).not.toThrow();
 	});
 });
