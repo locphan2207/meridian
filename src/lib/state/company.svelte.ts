@@ -1,6 +1,7 @@
 import type { ApiCompany, ApiExtended } from '$lib/data/api';
 import { provider, type Headline } from '$lib/data/provider';
 import { extendedTick } from '$lib/domain/extendedTick';
+import { mergeExtendedPrint } from '$lib/domain/priceStream';
 import type { Tick } from './live.svelte';
 
 /**
@@ -86,6 +87,8 @@ class CompanyState {
 	#staticAt = new Map<string, number>();
 	#newsAt = new Map<string, number>();
 	#extendedAt = new Map<string, number>();
+	/** Last time SSE delivered an active extended print for a symbol; plain (not `$state`). */
+	#extendedStreamedAt = new Map<string, number>();
 	/** Symbols with a request already out, so a re-render cannot double it. */
 	#inFlight = new Set<string>();
 
@@ -107,6 +110,42 @@ class CompanyState {
 
 	get(symbol: string): CompanyRecord {
 		return this.#records[symbol] ?? EMPTY;
+	}
+
+	/**
+	 * Applies an extended-hours print pushed over SSE (`event: extended`).
+	 *
+	 * Merges monotonically via `mergeExtendedPrint` so older or slower-cached
+	 * prints never regress the header or `1D` grey line, drives `extendedTick`
+	 * for the header's second-line flash, and marks SSE fresh so the 20-second
+	 * REST `/api/extended` fallback timer stays quiet while ticks are arriving.
+	 */
+	applyExtended(tick: ApiExtended): void {
+		const symbol = tick.symbol.trim().toUpperCase();
+		if (!symbol) return;
+
+		const normalized = tick.symbol === symbol ? tick : { ...tick, symbol };
+		const now = Date.now();
+		if (normalized.session === 'closed') {
+			this.#extendedStreamedAt.delete(symbol);
+		} else {
+			this.#extendedStreamedAt.set(symbol, now);
+		}
+
+		const prev = this.get(symbol);
+		const merged = mergeExtendedPrint(prev.extended, normalized);
+		const nextTick = extendedTick(prev.extended, merged, prev.extendedTick);
+
+		this.#records[symbol] = {
+			...prev,
+			symbol,
+			extended: merged,
+			extendedTick: nextTick
+		};
+
+		if (merged.session !== 'closed') {
+			this.#extendedAt.set(symbol, now);
+		}
 	}
 
 	/**
@@ -189,7 +228,13 @@ class CompanyState {
 			this.#ticks += 1;
 			const session = this.get(symbol).extended?.session;
 			const live = session === 'pre' || session === 'post' || session === 'night';
-			if (live || this.#ticks % IDLE_TICKS === 0) this.load(symbol, true);
+			const streamedAt = this.#extendedStreamedAt.get(symbol);
+			const sseFresh = streamedAt !== undefined && Date.now() - streamedAt < EXTENDED_TTL_MS;
+			if (sseFresh) {
+				if (this.#ticks % IDLE_TICKS === 0) this.load(symbol, false);
+			} else if (live || this.#ticks % IDLE_TICKS === 0) {
+				this.load(symbol, true);
+			}
 		}, EXTENDED_LIVE_MS);
 	}
 
@@ -241,7 +286,9 @@ class CompanyState {
 		const failure = [record, news, extended].find((r) => r.status === 'rejected');
 		const prev = this.get(symbol);
 		const next = value(extended);
-		const tick: Tick | undefined = extendedTick(prev.extended, next, prev.extendedTick);
+		const mergedExtended = next ? mergeExtendedPrint(prev.extended, next) : prev.extended;
+		const tick: Tick | undefined = extendedTick(prev.extended, mergedExtended, prev.extendedTick);
+		if (mergedExtended?.session === 'closed') this.#extendedStreamedAt.delete(symbol);
 
 		this.#records[symbol] = {
 			symbol,
@@ -250,7 +297,7 @@ class CompanyState {
 			// grid already on screen.
 			company: value(record) ?? prev.company,
 			news: value(news) ?? prev.news,
-			extended: next ?? prev.extended,
+			extended: mergedExtended,
 			extendedTick: tick,
 			settled: prev.settled || wantStatic,
 			newsSettled: prev.newsSettled || wantNews,
@@ -266,17 +313,21 @@ class CompanyState {
 		// the stamp lets reopening the symbol retry rather than wait out the TTL.
 		if (wantStatic && !value(record)) this.#staticAt.delete(symbol);
 		if (wantNews && !value(news)) this.#newsAt.delete(symbol);
-		if (wantExtended && !value(extended)) this.#extendedAt.delete(symbol);
+		if (wantExtended && !value(extended) && this.#extendedAt.get(symbol) === now) {
+			this.#extendedAt.delete(symbol);
+		}
 	}
 
-	/** The extended print alone, merged into whatever the record holds. */
+	/** The extended print alone, merged monotonically into whatever the record holds. */
 	#landExtended(symbol: string, next: ApiExtended): void {
 		const prev = this.get(symbol);
+		const merged = mergeExtendedPrint(prev.extended, next);
+		if (merged.session === 'closed') this.#extendedStreamedAt.delete(symbol);
 		this.#records[symbol] = {
 			...prev,
 			symbol,
-			extended: next,
-			extendedTick: extendedTick(prev.extended, next, prev.extendedTick)
+			extended: merged,
+			extendedTick: extendedTick(prev.extended, merged, prev.extendedTick)
 		};
 	}
 }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ApiPriceTick, ApiSnapshot } from '$lib/data/api';
+import type { ApiExtended, ApiPriceTick, ApiSnapshot } from '$lib/data/api';
 import type { StreamOptions, StreamStatus, Trade } from '$lib/data/provider';
 import {
 	HIDDEN_DISCONNECT_MS,
@@ -18,6 +18,7 @@ interface MockStreamHandle {
 }
 
 const snapshotMock = vi.fn<(symbols: string[]) => Promise<ApiSnapshot[]>>();
+const applyExtendedMock = vi.fn<(tick: ApiExtended) => void>();
 const streamHandles: MockStreamHandle[] = [];
 const streamMock = vi.fn<
 	(
@@ -57,7 +58,8 @@ vi.mock('$lib/data/provider', () => ({
 
 vi.mock('./company.svelte', () => ({
 	company: {
-		get: () => ({})
+		get: () => ({}),
+		applyExtended: (tick: ApiExtended) => applyExtendedMock(tick)
 	}
 }));
 
@@ -119,6 +121,7 @@ describe('LiveFeed', () => {
 
 		streamHandles.length = 0;
 		streamMock.mockClear();
+		applyExtendedMock.mockClear();
 		snapshotMock.mockReset();
 		snapshotMock.mockImplementation(async (symbols) => symbols.map((s) => snap(s, 100)));
 
@@ -459,5 +462,84 @@ describe('LiveFeed', () => {
 		await vi.advanceTimersByTimeAsync(HIDDEN_DISCONNECT_MS);
 		expect(streamHandles[1].closed).toBe(true);
 		expect(live.status).toBe('error');
+	});
+
+	it('forwards streamed extended ticks to company.applyExtended and clears stale state', async () => {
+		live.hold('terminal', ['NVDA'], { hot: true });
+		await live.start(['NVDA']);
+		const handle = streamHandles[0];
+		handle.onStatus('open');
+
+		feed.markStale();
+		live.error = 'temporary drop';
+		const beforeTickAt = live.lastTickAt;
+
+		// Empty batches are ignored without altering feed/error state.
+		handle.options?.onExtended?.([]);
+		expect(applyExtendedMock).not.toHaveBeenCalled();
+		expect(feed.stale).toBe(true);
+		expect(live.lastTickAt).toBe(beforeTickAt);
+
+		const extTicks: ApiExtended[] = [
+			{
+				symbol: 'NVDA',
+				session: 'post',
+				px: 143.25,
+				change: 3.25,
+				pct: 2.32,
+				tradedAt: Date.now() - 1000,
+				at: Date.now(),
+				refreshMs: 4000
+			}
+		];
+		handle.options?.onExtended?.(extTicks);
+
+		expect(applyExtendedMock).toHaveBeenCalledTimes(1);
+		expect(applyExtendedMock).toHaveBeenCalledWith(extTicks[0]);
+		expect(live.lastTickAt).toBe(Date.now());
+		expect(live.error).toBeUndefined();
+		expect(feed.stale).toBe(false);
+	});
+
+	it('ignores late onExtended callbacks from superseded, stopped, or hidden-paused streams', async () => {
+		live.hold('terminal', ['NVDA'], { hot: true });
+		await live.start(['NVDA']);
+		const first = streamHandles[0];
+		first.onStatus('open');
+
+		const sample: ApiExtended = {
+			symbol: 'NVDA',
+			session: 'post',
+			px: 143.5,
+			change: 3.5,
+			pct: 2.5,
+			tradedAt: Date.now() - 1000,
+			at: Date.now(),
+			refreshMs: 4000
+		};
+
+		// Reopen stream (bumps #streamGen): late callback on old handle is ignored.
+		live.hold('terminal', ['AAPL'], { hot: true });
+		vi.advanceTimersByTime(STREAM_REOPEN_DEBOUNCE_MS);
+		expect(streamHandles).toHaveLength(2);
+		const second = streamHandles[1];
+
+		first.options?.onExtended?.([sample]);
+		expect(applyExtendedMock).not.toHaveBeenCalled();
+
+		// Disconnect after 60s hidden: late callback on hidden-paused stream is ignored.
+		second.onStatus('open');
+		fakeDoc.setHidden(true);
+		await vi.advanceTimersByTimeAsync(HIDDEN_DISCONNECT_MS);
+		second.options?.onExtended?.([sample]);
+		expect(applyExtendedMock).not.toHaveBeenCalled();
+
+		// Reopen on visible, then stop(): late callback after stop is ignored.
+		fakeDoc.setHidden(false);
+		await vi.advanceTimersByTimeAsync(0);
+		const third = streamHandles[2];
+		live.stop();
+		third.options?.onExtended?.([sample]);
+		expect(applyExtendedMock).not.toHaveBeenCalled();
 	});
 });

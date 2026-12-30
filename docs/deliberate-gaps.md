@@ -59,10 +59,15 @@
   −2.86%); such a print, or one that cannot be dated, is no print and no
   as-of line. The header's print says how current it is on the as-of
   line, marked for its session by an icon, a moon after hours and a sunrise
-  before the open, in place of the words (owner, 7 November 2026): the trade's time on the reader's clock and its refresh ("☾ 7:19 PM
-  PST · refreshes every 1 min" — the slower of the server's hold,
-  `ApiExtended.refreshMs`, and the page's 20 s ask; `extendedStamp` in
-  `domain/priceStamp.ts`). The print itself is set in the body ink with its move green or red by sign (owner, 10 November 2026); only its icon is muted. An after-hours bar's move is measured from
+  before the open, in place of the words (owner, 7 November 2026): the trade's
+  time on the reader's clock and its refresh — `"refreshes every 4s"` when
+  streamed on the open SSE hot lane (`event: extended`, merged monotonically
+  onto the second line and the `1D` grey line while keeping the headline locked
+  to the regular close), or the slower of the server's REST hold
+  (`ApiExtended.refreshMs`) and the page's 20 s ask when falling back to
+  `/api/extended` (`extendedStamp` in `domain/priceStamp.ts`). The print itself
+  is set in the body ink with its move green or red by sign (owner, 10 November
+  2026); only its icon is muted. An after-hours bar's move is measured from
   the session's official close, as that print's is. `5D` is five sessions of
   fifteen-minute closes, collected as each session closes because the feed
   keeps nothing older, with the newest session drawn from the `1D` read itself
@@ -158,8 +163,11 @@
   fast-tier names, and every five minutes for the rest (with 20 s REST
   fallback if the stream drops).
   Before the open, after the close, overnight, on weekends and on holidays
-  they are the last regular close and its move from the close before it, by
-  the map's dated join (`domain/priceStore.ts` `headline`). The rail and the
+  they remain locked to the last regular close and its move from the close
+  before it, by the map's dated join (`domain/priceStore.ts` `headline`), while
+  active extended-hours (`pre`, `post`, `night`) prints for the open terminal
+  symbol stream every 4 s over `GET /api/stream` (`event: extended`) onto the
+  header's second line and `1D` grey line. The rail and the
   chart's live fold read the same snapshot, so the header, the readout, the
   chart and the rail cannot disagree; a slow-tier rail row shows its price's
   time, and the header's line beside the price says its time and its tier's

@@ -26,11 +26,14 @@ comes from a public source that charges nothing and asks for no account:
 | **TradingView** | Nothing by default — Meridian draws the price chart itself, in plain SVG, from Nasdaq's bars. `PUBLIC_TRADINGVIEW_CHART=on` swaps in their embedded widget, which fetches its own history |
 
 Prices stream over Server-Sent Events (`GET /api/stream`) with automatic
-fallback to 20-second `/api/snapshots` polling: the open terminal symbol and
-TopBar index funds refresh on a bounded 4-second server hot lane during the
-regular session, while background watchlist rows push as the server's 25-second
-fast and 5-minute slow sweeps land. Everything terminates on our own server so
-no third-party API key ever ships to browsers.
+fallback to 20-second `/api/snapshots` and `/api/extended` polling: the open
+terminal symbol and TopBar index funds refresh on a bounded 4-second server hot
+lane — streaming regular-session prints (`event: tick`) during regular hours
+and extended-hours prints (`event: extended` across `pre`, `post`, and `night`
+sessions) on the terminal header's second line while keeping the headline
+locked to the regular close. Background watchlist rows push as the server's
+25-second fast and 5-minute slow sweeps land. Everything terminates on our own
+server so no third-party API key ever ships to browsers.
 
 ## Why there is a server
 
@@ -162,8 +165,11 @@ is **how current** each price is, beside it: the terminal header's line under
 the headline gives the price's time on your own clock and its effective cadence
 ("As of 11:32:05 AM PST · refreshes every 4s" while hot, or "refreshes every
 25s" / "every 5 min" by background tier), or which session's close it is
-outside the session; a slow-tier watchlist row shows its time. A failed refresh
-raises the stale banner, whose tooltip carries the reason.
+outside the session — alongside the second line's extended-hours (`pre`,
+`post`, `night`) trade time and `"refreshes every 4s"` cadence while streamed
+over SSE (falling back to REST cadence if polling); a slow-tier watchlist row
+shows its time. A failed refresh raises the stale banner, whose tooltip carries
+the reason.
 
 Per-field marks moved the same way. The dotted underline that meant "this figure
 is simulated" now means "this figure is real but not current" — a short-interest

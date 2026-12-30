@@ -23,10 +23,12 @@
  *
  * Prices stream over Server-Sent Events (`GET /api/stream`, pushed whenever a
  * server sweep moves a subscribed name, with a bounded 4-second hot lane for
- * the open terminal symbol and TopBar index funds) and fall back to polling
- * `/api/snapshots` every 20 seconds whenever `EventSource` is unavailable or
- * disconnected. Everything still terminates on our own server, so no third-
- * party key ever ships in the browser bundle.
+ * the open terminal symbol and TopBar index funds — `event: tick` in regular
+ * hours and `event: extended` in `pre`, `post`, and `night` sessions) and fall
+ * back to polling `/api/snapshots` and `/api/extended` every 20 seconds
+ * whenever `EventSource` is unavailable or disconnected. Everything still
+ * terminates on our own server, so no third-party key ever ships in the
+ * browser bundle.
  */
 
 import {
@@ -167,6 +169,20 @@ export const meridian: MarketDataProvider = {
 			}
 		};
 
+		const handleExtended = (event: Event): void => {
+			if (closed) return;
+			const data = (event as MessageEvent).data;
+			if (typeof data !== 'string') return;
+			try {
+				const parsed: unknown = JSON.parse(data);
+				if (Array.isArray(parsed) && parsed.length > 0) {
+					options?.onExtended?.(parsed as ApiExtended[]);
+				}
+			} catch {
+				// Ignore malformed frames so one bad payload cannot kill the stream.
+			}
+		};
+
 		const handleError = (): void => {
 			if (closed) return;
 			onStatus('error');
@@ -174,6 +190,7 @@ export const meridian: MarketDataProvider = {
 
 		es.addEventListener('open', handleOpen);
 		es.addEventListener('tick', handleTick);
+		es.addEventListener('extended', handleExtended);
 		es.addEventListener('error', handleError);
 
 		return () => {
@@ -181,6 +198,7 @@ export const meridian: MarketDataProvider = {
 			closed = true;
 			es.removeEventListener('open', handleOpen);
 			es.removeEventListener('tick', handleTick);
+			es.removeEventListener('extended', handleExtended);
 			es.removeEventListener('error', handleError);
 			es.close();
 		};

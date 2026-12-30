@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ApiPriceTick } from './api';
+import type { ApiExtended, ApiPriceTick } from './api';
 import { meridian } from './meridian';
 import type { StreamStatus, Trade } from './provider';
 
@@ -163,15 +163,68 @@ describe('meridian.stream', () => {
 		stop();
 	});
 
+	it('parses JSON extended batches and forwards ApiExtended ticks to options.onExtended', () => {
+		const received: ApiExtended[][] = [];
+		const stop = meridian.stream!(['NVDA'], vi.fn(), vi.fn(), {
+			hot: ['NVDA'],
+			onExtended: (ticks) => received.push(ticks)
+		});
+		const es = FakeEventSource.instances[0];
+
+		const batch: ApiExtended[] = [
+			{
+				symbol: 'NVDA',
+				session: 'post',
+				px: 143.25,
+				change: 3.25,
+				pct: 2.32,
+				tradedAt: 1_767_048_120_000,
+				at: 1_767_048_124_000,
+				refreshMs: 4000
+			}
+		];
+
+		es.emit('extended', JSON.stringify(batch));
+
+		expect(received).toHaveLength(1);
+		expect(received[0]).toEqual(batch);
+		stop();
+	});
+
+	it('ignores empty, non-array, non-string, malformed, and unhandled extended payloads safely', () => {
+		const onExtended = vi.fn();
+		const stop1 = meridian.stream!(['NVDA'], vi.fn(), vi.fn(), { onExtended });
+		const es1 = FakeEventSource.instances[0];
+
+		expect(() => es1.emit('extended', '[]')).not.toThrow();
+		expect(() => es1.emit('extended', '{"symbol":"NVDA","session":"post","px":143}')).not.toThrow();
+		expect(() => es1.emit('extended', '{broken json')).not.toThrow();
+		expect(() => es1.emit('extended', 12345)).not.toThrow();
+		expect(() => es1.emit('extended')).not.toThrow();
+		expect(onExtended).not.toHaveBeenCalled();
+
+		// Omitting options.onExtended must also handle extended frames cleanly.
+		const stop2 = meridian.stream!(['NVDA'], vi.fn(), vi.fn());
+		const es2 = FakeEventSource.instances[1];
+		expect(() =>
+			es2.emit('extended', JSON.stringify([{ symbol: 'NVDA', session: 'post', px: 143.25, at: 1 }]))
+		).not.toThrow();
+
+		stop1();
+		stop2();
+	});
+
 	it('removes all listeners, closes EventSource, and is idempotent on teardown', () => {
 		const onTrade = vi.fn();
 		const onStatus = vi.fn();
-		const stop = meridian.stream!(['NVDA'], onTrade, onStatus);
+		const onExtended = vi.fn();
+		const stop = meridian.stream!(['NVDA'], onTrade, onStatus, { onExtended });
 		const es = FakeEventSource.instances[0];
 		const closeSpy = vi.spyOn(es, 'close');
 
 		expect(es.listeners.get('open')?.size).toBe(1);
 		expect(es.listeners.get('tick')?.size).toBe(1);
+		expect(es.listeners.get('extended')?.size).toBe(1);
 		expect(es.listeners.get('error')?.size).toBe(1);
 
 		stop();
@@ -181,12 +234,15 @@ describe('meridian.stream', () => {
 		expect(closeSpy).toHaveBeenCalledTimes(1);
 		expect(es.listeners.get('open')?.size).toBe(0);
 		expect(es.listeners.get('tick')?.size).toBe(0);
+		expect(es.listeners.get('extended')?.size).toBe(0);
 		expect(es.listeners.get('error')?.size).toBe(0);
 
 		es.emit('open');
 		es.emit('tick', JSON.stringify([{ symbol: 'NVDA', px: 150, basis: 'live', at: 1 }]));
+		es.emit('extended', JSON.stringify([{ symbol: 'NVDA', session: 'post', px: 151, at: 1 }]));
 		es.emit('error');
 		expect(onTrade).not.toHaveBeenCalled();
 		expect(onStatus).not.toHaveBeenCalled();
+		expect(onExtended).not.toHaveBeenCalled();
 	});
 });
