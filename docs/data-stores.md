@@ -16,10 +16,15 @@ there is no switch and no second price path (owner, 5 November 2026 — one user
 still in development).
 
 Two background tiers (`domain/priceStore.ts`) plus a bounded on-demand
-regular-session **hot** lane (`domain/priceStream.ts`): **hot**, every 4 s
-(`PRICE_STORE_HOT_MS`, min 2 s) during the regular session only while at least
-one SSE stream has `hot` symbols subscribed (0 req/s when idle or outside
-`09:30–16:00 ET`), sweeps at most 40 mixed-class symbols in `<= 2` batch
+**hot** lane (`domain/priceStream.ts`): **hot**, every 4 s
+(`PRICE_STORE_HOT_MS`, min 2 s) during both the regular session and extended
+hours (`pre` 04:00–09:25 ET, `post` 16:00–20:00 ET or 13:00–16:00 ET on
+early-close half-days, and `night` Sun–Thu 21:00–24:00 ET / Mon–Fri 00:00–04:00
+ET) only while at least one SSE stream has `hot` symbols subscribed — 0 req/s
+when idle, during the 20:00–21:00 ET pause, on weekends (Fri 20:00–Sun 21:00
+ET), or on weekday holidays during regular hours, and backing off to 5-minute
+probes (`EXTENDED_CLOSED_PROBE_MS`) when Nasdaq answers `closed` inside an
+extended window — sweeps at most 40 mixed-class symbols in `<= 2` batch
 requests (oldest-checked first when > 40 are active). **Fast**, every 25 s
 (`PRICE_STORE_FAST_MS`, nudged from 20 s so total Nasdaq load stays `2.80–3.30
 req/s`, at or below the prior `3.32 req/s`), is the index and sector funds, the
@@ -32,34 +37,39 @@ Sweeps take half the Nasdaq gate at most — hot and priming batches at priority
 A failed batch keeps its names' last prices **and their times**, so they age
 rather than blank. During the session a price is the live quote; outside it, the
 last regular close and its move by the map's dated join, never the extended
-print — and outside the session the tiers capture that close once and rest.
-Nasdaq's Night Session (21:00–04:00 ET, from 6 December 2026; the batch quote's
-"PRE_MID_GT" and "POST_MID_GT") is read as a non-regular session, `night`, as
-after hours is: a night row never replaces a close the store holds (`merge`),
-holds one itself only when its last trade is a night trade (`nightTrade`; a thin
-name's evening row states its change from the close before), and the store rests
-through the night as before (`design/overnight-session.md`, Part A). The night
-print is the header's second line only (below), never the store's, the rail's or
-the map's. ~1.5 MB of heap for 5,300 names.
+print — and outside the session the background tiers capture that close once and
+rest. Nasdaq's Night Session (21:00–04:00 ET, from 6 December 2026; the batch
+quote's "PRE_MID_GT" and "POST_MID_GT") is read as a non-regular session,
+`night`, as after hours is: a night row never replaces a close the store holds
+(`merge`), holds one itself only when its last trade is a night trade
+(`nightTrade`; a thin name's evening row states its change from the close
+before), and the background tiers rest through the night as before
+(`design/overnight-session.md`, Part A). While active SSE clients hold hot
+symbols during `pre`/`post`/`night`, the hot lane streams validated in-session
+`ApiExtended` prints separately on `event: extended` (keeping the regular
+headline locked to the close and emitting `session: 'closed'` when regular
+trading opens). The night print is the header's second line only (below), never
+the store's headline, the rail's or the map's. ~1.5 MB of heap for 5,300 names.
 
 One log line per fast/slow sweep (normal 4-second hot ticks stay silent; only
 hot failures/refusals log). A failed fast/slow batch is retried once as two
 halves, so one name Nasdaq's vendor chokes on costs its half, not twenty; hot
 batches never split or retry and obey `GateClosed` cool-downs immediately.
-`PriceStore` fans out changed ticks in memory (`subscribe` / `ticksFor`,
-suppressed via `tickChanged` when only `at` moves) to `GET /api/stream`, an
-HTTP/2 SSE endpoint (`private, no-cache, no-store, no-transform`,
-`X-Accel-Buffering: no`, initial seed push, 500 ms per-connection coalescing,
-20 s `: ping` heartbeats, 12 concurrent streams/IP cap). The interface and the
-cadence variables (`PRICE_STORE_HOT_MS`, `PRICE_STORE_FAST_MS`,
-`PRICE_STORE_SLOW_MS`, `PRICE_STORE_OUTSIDE_MS`, `PRICE_STORE_GATE_SHARE`; one
-that does not parse is logged and its default used) are the docblock of
-`prices.ts`. Under Vitest no store is built — a suite installs one over fake
-sources with `setPriceStore`. Phase 2 moves the readers onto it and deletes
-their own price reads; the terminal's headline, the rail and the chart's live
-fold read it (`/api/snapshots` and `/api/stream`); so do the map, its sector
-averages, breadth and the rail's movers (`/api/overview`), and the screener for
-every listing (`/api/screen`).
+`PriceStore` fans out changed ticks and extended prints in memory (`subscribe` /
+`ticksFor` / `extendedTicksFor`, suppressed via `tickChanged` and
+`extendedChanged` when only `at` moves) to `GET /api/stream`, an HTTP/2 SSE
+endpoint (`private, no-cache, no-store, no-transform`, `X-Accel-Buffering: no`,
+initial `event: tick` and `event: extended` seed pushes, 500 ms per-connection
+coalescing, 20 s `: ping` heartbeats, 12 concurrent streams/IP cap). The
+interface and the cadence variables (`PRICE_STORE_HOT_MS`,
+`PRICE_STORE_FAST_MS`, `PRICE_STORE_SLOW_MS`, `PRICE_STORE_OUTSIDE_MS`,
+`PRICE_STORE_GATE_SHARE`; one that does not parse is logged and its default
+used) are the docblock of `prices.ts`. Under Vitest no store is built — a suite
+installs one over fake sources with `setPriceStore`. Phase 2 moves the readers
+onto it and deletes their own price reads; the terminal's headline, the rail and
+the chart's live fold read it (`/api/snapshots` and `/api/stream`); so do the
+map, its sector averages, breadth and the rail's movers (`/api/overview`), and
+the screener for every listing (`/api/screen`).
 
 
 ## What we store rather than fetch: chatter history, news coverage, intraday sessions, congressional trades, the screener's columns and the daily scrape

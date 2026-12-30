@@ -30,7 +30,7 @@ import {
 	searchDays
 } from '$lib/domain/reportDay';
 import { extendedMove, tableTradeTime } from '$lib/domain/extendedBasis';
-import type { MinutePoint } from '$lib/domain/extendedPrint';
+import { stampInstant, type MinutePoint } from '$lib/domain/extendedPrint';
 import { closeMinuteOf } from '$lib/domain/intraday';
 import { closeDateOf, nightTrade, type MarketCalendar } from '$lib/domain/lastSession';
 import { feedDateFor, feedStamp } from '$lib/domain/macro';
@@ -1715,6 +1715,12 @@ export interface BatchQuote {
 	 * (`domain/priceStore.ts` `previousClosesConfirmed`).
 	 */
 	prevClose?: number;
+	/**
+	 * Epoch ms of the row's last trade time (`stampInstant(lastTradeTimestamp)`).
+	 * Populated for dated extended-session (`pre`, `post`, `night`) rows and
+	 * omitted for date-only closes and regular-session rows.
+	 */
+	tradedAt?: number;
 }
 
 export interface WatchlistRow {
@@ -1926,6 +1932,7 @@ export function parseWatchlist(asked: string[], rows: WatchlistRow[]): BatchQuot
 					: px;
 		const closeDate = outside ? closeDateOf(r.lastTradeTimestamp, session) : undefined;
 		const prevClose = closeDate ? positive(r.previousClosePrice) : undefined;
+		const tradedAt = extended ? stampInstant(r.lastTradeTimestamp) : undefined;
 		out.push({
 			symbol,
 			px,
@@ -1936,7 +1943,8 @@ export function parseWatchlist(asked: string[], rows: WatchlistRow[]): BatchQuot
 			lastClose: lastClose !== undefined && lastClose > 0 ? lastClose : undefined,
 			closeMove: outside && session !== 'night' && !tradedSince ? stated : undefined,
 			...(closeDate ? { closeDate } : {}),
-			...(prevClose !== undefined ? { prevClose } : {})
+			...(prevClose !== undefined ? { prevClose } : {}),
+			...(tradedAt !== undefined ? { tradedAt } : {})
 		});
 	}
 

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ApiPriceTick } from '$lib/data/api';
+import type { ApiExtended, ApiPriceTick } from '$lib/data/api';
+import { stampInstant } from '$lib/domain/extendedPrint';
 import { STREAM_COALESCE_MS, STREAM_HEARTBEAT_MS } from '$lib/domain/priceStream';
 import { PriceStore, setPriceStore, type StoreDeps } from '$lib/server/prices';
 import { GET, _MAX_STREAMS_PER_IP, _resetStreamCountsForTest } from './+server';
@@ -266,5 +267,153 @@ describe('GET /api/stream', () => {
 			streams.push(res);
 		}
 		for (const res of streams) await res.body!.cancel();
+	});
+
+	it('seeds initial event: extended alongside event: tick and coalesces extended bursts in 500 ms', async () => {
+		// Friday 6 Nov 2026 16:40 ET
+		vi.useFakeTimers();
+		vi.setSystemTime(Date.UTC(2026, 10, 6, 21, 40, 0));
+		let phase: 'seed' | 'move1' | 'move2' | 'open' = 'seed';
+
+		const deps: StoreDeps = {
+			roster: async () => ['NVDA'],
+			members: async () => ['BRK/B'],
+			funds: ['SPY'],
+			quoteBatch: async (asked) =>
+				asked.map((a) => {
+					if (phase === 'open') {
+						return {
+							symbol: a.symbol,
+							px: a.symbol === 'NVDA' ? 145 : 602,
+							pct: 1.5,
+							change: 2,
+							volume: 500_000,
+							session: 'regular' as const
+						};
+					}
+					if (a.symbol === 'NVDA') {
+						const px = phase === 'seed' ? 141.5 : phase === 'move1' ? 142.0 : 142.75;
+						const stamp =
+							phase === 'seed'
+								? 'Nov 6, 2026 4:38 PM ET'
+								: phase === 'move1'
+									? 'Nov 6, 2026 4:39 PM ET'
+									: 'Nov 6, 2026 4:40 PM ET';
+						return {
+							symbol: 'NVDA',
+							px,
+							pct: ((px - 140) / 140) * 100,
+							change: px - 140,
+							session: 'post' as const,
+							lastClose: 140,
+							closeDate: '2026-11-06',
+							tradedAt: stampInstant(stamp)
+						};
+					}
+					if (a.symbol === 'SPY') {
+						const px = phase === 'move2' ? 601.25 : 600.5;
+						return {
+							symbol: 'SPY',
+							px,
+							pct: ((px - 600) / 600) * 100,
+							change: px - 600,
+							session: 'post' as const,
+							lastClose: 600,
+							closeDate: '2026-11-06',
+							tradedAt: stampInstant('Nov 6, 2026 4:39 PM ET')
+						};
+					}
+					return {
+						symbol: 'BRK/B',
+						px: 501.5,
+						pct: 0.3,
+						change: 1.5,
+						session: 'post' as const,
+						lastClose: 500,
+						closeDate: '2026-11-06',
+						tradedAt: stampInstant('Nov 6, 2026 4:38 PM ET')
+					};
+				}),
+			assetClass: async () => 'stocks',
+			join: async () => ({
+				basis: 'previous',
+				date: '2026-11-06',
+				last: '2026-11-06',
+				screened: (s) => (s === 'NVDA' ? { close: 138 } : { close: 495 })
+			}),
+			refusal: () => undefined,
+			refuses: () => false,
+			now: () => Date.now(),
+			clock: () => ({ weekday: 5, minutes: phase === 'open' ? 9 * 60 + 31 : 16 * 60 + 40 }),
+			log: () => {}
+		};
+
+		const store = new PriceStore(
+			{ hotMs: 4_000, fastMs: 25_000, slowMs: 300_000, outsideMs: 0, share: 1 },
+			deps
+		);
+		const fastSweep = store.sweep('fast');
+		await vi.advanceTimersByTimeAsync(500);
+		await fastSweep;
+		setPriceStore(store);
+
+		const res = await callGet({ query: 'symbols=NVDA,SPY,BRK.B&hot=NVDA,SPY' });
+		expect(res.status).toBe(200);
+		const reader = res.body!.getReader();
+
+		// First frame: event: tick (regular closes)
+		const tickSeed = await readChunk(reader);
+		expect(tickSeed).toMatch(/^event: tick\ndata: \[.*\]\n\n$/);
+		const seedTicks = JSON.parse(tickSeed!.split('\n')[1].slice('data: '.length)) as ApiPriceTick[];
+		expect(seedTicks.map((t) => [t.symbol, t.px, t.basis])).toEqual([
+			['NVDA', 140, 'close'],
+			['SPY', 600, 'close'],
+			['BRK.B', 500, 'close']
+		]);
+
+		// Second frame: event: extended (hot symbols get 4s refreshMs, non-hot fast gets 25s)
+		const extSeed = await readChunk(reader);
+		expect(extSeed).toMatch(/^event: extended\ndata: \[.*\]\n\n$/);
+		const seedExt = JSON.parse(extSeed!.split('\n')[1].slice('data: '.length)) as ApiExtended[];
+		expect(seedExt.map((e) => [e.symbol, e.session, e.px, e.refreshMs])).toEqual([
+			['NVDA', 'post', 141.5, 4_000],
+			['SPY', 'post', 600.5, 4_000],
+			['BRK.B', 'post', 501.5, 25_000]
+		]);
+
+		// Two extended hot updates within 500 ms -> coalesced into one event: extended frame (latest wins).
+		phase = 'move1';
+		await store.sweepHot();
+		vi.advanceTimersByTime(200);
+		phase = 'move2';
+		await store.sweepHot();
+
+		const coalescedPromise = readChunk(reader);
+		vi.advanceTimersByTime(STREAM_COALESCE_MS - 200);
+		const coalesced = await coalescedPromise;
+		expect(coalesced).toMatch(/^event: extended\ndata: \[.*\]\n\n$/);
+		const extBatch = JSON.parse(coalesced!.split('\n')[1].slice('data: '.length)) as ApiExtended[];
+		expect(extBatch).toHaveLength(2);
+		expect(extBatch.find((e) => e.symbol === 'NVDA')?.px).toBe(142.75);
+		expect(extBatch.find((e) => e.symbol === 'SPY')?.px).toBe(601.25);
+
+		// Transition to regular open -> flushes both event: tick (live) and event: extended (closed).
+		phase = 'open';
+		await store.sweepHot();
+
+		const tickFramePromise = readChunk(reader);
+		vi.advanceTimersByTime(STREAM_COALESCE_MS);
+		const openTickFrame = await tickFramePromise;
+		expect(openTickFrame).toMatch(/^event: tick\n/);
+		const openExtFrame = await readChunk(reader);
+		expect(openExtFrame).toMatch(/^event: extended\n/);
+		const closedBatch = JSON.parse(openExtFrame!.split('\n')[1].slice('data: '.length)) as ApiExtended[];
+		expect(closedBatch.map((e) => [e.symbol, e.session])).toEqual([
+			['NVDA', 'closed'],
+			['SPY', 'closed']
+		]);
+
+		await reader.cancel();
+		expect(store.status().hot.pool).toBe(0);
 	});
 });
