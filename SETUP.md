@@ -28,23 +28,28 @@ below, [CLAUDE.md](CLAUDE.md#billing-meridian-plus) and `design/plus.md` §4.
 
 Prices stream over Server-Sent Events (`GET /api/stream`), pushed the moment a
 server sweep updates a subscribed symbol, with automatic fallback to polling
-`/api/snapshots` every 20 seconds whenever a stream is unavailable or drops.
-The open terminal symbol and the TopBar market tape's four index funds (`SPY`,
-`QQQ`, `DIA`, `IWM`) join a bounded 4-second Nasdaq hot lane during the regular
-session; background watchlist rows stay subscribed for push on their normal
-tier sweep (25 seconds fast, 5 minutes slow), and hidden tabs disconnect their
-stream after 60 seconds so idle windows stop driving hot polls. Everything
-still terminates on our own server, so no third-party key ever ships in the
-browser bundle.
+`/api/snapshots` and `/api/extended` every 20 seconds whenever a stream is
+unavailable or drops. The open terminal symbol and the TopBar market tape's
+four index funds (`SPY`, `QQQ`, `DIA`, `IWM`) join a bounded 4-second Nasdaq
+hot lane — streaming regular-session prints (`event: tick`) during regular
+hours and extended-hours prints (`event: extended` across `pre`, `post`, and
+`night` sessions) on the header's second line while the headline stays locked
+to the last regular close. Background watchlist rows stay subscribed for push
+on their normal tier sweep (25 seconds fast, 5 minutes slow), and hidden tabs
+disconnect their stream after 60 seconds so idle windows stop driving hot
+polls. Everything still terminates on our own server, so no third-party key
+ever ships in the browser bundle.
 
 There is no status chip. How current a price is, is said beside it — the
 terminal header's line under the headline ("As of 11:32:05 AM PST · refreshes
 every 4s" while hot, "refreshes every 25s" / "every 5 min" by tier, or
-"Close · Wed, Nov 4" outside the session), in your browser's time zone — and a
-failed refresh raises the stale banner, whose tooltip carries the reason.
-Prices are Nasdaq's, swept by the server's price store (`PRICE_STORE_HOT_MS`,
-`PRICE_STORE_FAST_MS` / `PRICE_STORE_SLOW_MS`, which the header's interval
-reads), and Nasdaq's option chains are delayed at source anyway.
+"Close · Wed, Nov 4" outside the session, with the second line's extended-hours
+print stating its trade time and `"refreshes every 4s"` while streamed or its
+REST cadence when polling), in your browser's time zone — and a failed refresh
+raises the stale banner, whose tooltip carries the reason. Prices are Nasdaq's,
+swept by the server's price store (`PRICE_STORE_HOT_MS`, `PRICE_STORE_FAST_MS`
+/ `PRICE_STORE_SLOW_MS`, which the header's interval reads), and Nasdaq's
+option chains are delayed at source anyway.
 
 ### The price store
 
@@ -52,9 +57,10 @@ reads), and Nasdaq's option chains are delayed at source anyway.
 common-stock listing swept from Nasdaq in two background tiers (about 1,000
 names every 25 seconds, the other ~4,300 every five minutes), plus a bounded
 4-second hot lane (up to 40 distinct active symbols across connected SSE
-clients during regular hours, 0 requests/s when idle or outside the session),
-logging one line a sweep — tier, duration, priced, failed, refused. There is no
-switch. The first fast sweep lands about ten seconds after the first request;
+clients during regular hours and extended `pre`/`post`/`night` windows, 0
+requests/s when idle or during market pauses, weekends, and holidays), logging
+one line a sweep — tier, duration, priced, failed, refused. There is no switch.
+The first fast sweep lands about ten seconds after the first request;
 `npm test` never starts it. The cadences are `PRICE_STORE_HOT_MS` (4 000 ms),
 `PRICE_STORE_FAST_MS` (25 000 ms), `PRICE_STORE_SLOW_MS` (300 000 ms),
 `PRICE_STORE_OUTSIDE_MS` (0: outside the session, capture the close once and
@@ -224,7 +230,7 @@ banner's tooltip and search's footer both show it.
 | Screener P/E and RSI columns are dashes | Below $10B they are never read; above it, the warmer has not reached the name yet after a restart | Expected — the footnote counts how many are read so far. |
 | A stat is a dash and stays one | That upstream has no value for this listing | Expected. An ETF has no P/E; a young listing has no beta. |
 | Stale banner, everything at 45% | A snapshot refresh failed outright | Hover the banner for the reason; its Retry re-fetches. |
-| Prices move only every 25 seconds, or every 5 minutes for a small name | That is its background tier's cadence; the open terminal symbol and TopBar index funds refresh on the 4-second hot lane during regular hours, and the line under the price says which | Expected — SSE pushes each sweep as it lands (or polls every 20s if disconnected). |
+| Prices move only every 25 seconds, or every 5 minutes for a small name | That is its background tier's cadence; the open terminal symbol and TopBar index funds refresh on the 4-second hot lane during regular and extended (`pre`/`post`/`night`) hours, and the line under the price says which | Expected — SSE pushes each sweep as it lands (or polls every 20s if disconnected). |
 | Chart says "No price history" | The bars endpoint answered with none for this listing | Expected for a brand-new listing; otherwise check `/api/bars/SYMBOL`. |
 | Chart pane is blank with `PUBLIC_TRADINGVIEW_CHART=on` | `s3.tradingview.com` is blocked | Ad-blockers and strict CSPs do this. Check the console for a blocked resource. |
 | Cloudflare Web Analytics shows 0 visits | The site is set to "Automatic setup", which needs a proxied record; ours is DNS-only | Switch it to JS snippet, then `CF_BEACON_TOKEN=<its token> ./deploy/release.sh`. View source should then show `cloudflareinsights`. |

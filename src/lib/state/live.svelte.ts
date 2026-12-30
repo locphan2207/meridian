@@ -623,7 +623,17 @@ class LiveFeed {
 				if (status !== 'idle' && status !== 'error') this.status = 'polling';
 				this.#startPolling();
 			},
-			{ hot }
+			{
+				hot,
+				onExtended: (ticks) => {
+					if (gen !== this.#streamGen || !this.#running || this.#pausedHidden) return;
+					if (!ticks.length) return;
+					for (const t of ticks) company.applyExtended(t);
+					this.lastTickAt = Date.now();
+					this.error = undefined;
+					if (feed.stale) feed.status = 'live';
+				}
+			}
 		);
 
 		if (typeof document !== 'undefined' && document.hidden) {
