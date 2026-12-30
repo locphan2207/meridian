@@ -2,10 +2,17 @@
 #
 # The hourly chatter collection.
 #
-#   ./deploy/collect.sh          create or update the job, and the token it needs
-#   ./deploy/collect.sh --off    pause it
-#   ./deploy/collect.sh --on     resume it
-#   ./deploy/collect.sh --now    run one collection immediately
+# NOTE: Production now runs this hourly schedule in-process by default
+# (`IN_PROCESS_JOBS`, `src/lib/server/jobs.ts`). Keep this script for minting
+# or printing `INGEST_TOKEN`, running one manual collection (`--now`), pausing
+# (`--off`), resuming (`--on`), or falling back to Cloud Scheduler with
+# `IN_PROCESS_JOBS=off`.
+#
+#   ./deploy/collect.sh                create or update the fallback job, and the token it needs
+#   ./deploy/collect.sh --off          pause the Cloud Scheduler job
+#   ./deploy/collect.sh --on           resume the Cloud Scheduler job
+#   ./deploy/collect.sh --now          run one collection immediately
+#   ./deploy/collect.sh --print-token  print the active ingest token
 #
 # This is the one scheduled job that is not a cache warmer. `warm.sh` sends
 # traffic at public read routes and changes nothing; this calls a *write*

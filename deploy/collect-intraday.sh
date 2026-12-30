@@ -3,9 +3,15 @@
 # The after-the-close intraday collection: each session's fifteen-minute
 # closes, read into the store for the 5D chart.
 #
-#   ./deploy/collect-intraday.sh          create or update the job, and the TTL policy
-#   ./deploy/collect-intraday.sh --off    pause it
-#   ./deploy/collect-intraday.sh --on     resume it
+# NOTE: Production now runs this 16:20 / 20:20 ET weekday schedule in-process
+# by default (`IN_PROCESS_JOBS`, `src/lib/server/jobs.ts`). Keep this script
+# for enabling the Firestore TTL policy, running one manual collection (`--now`),
+# pausing (`--off`), resuming (`--on`), or falling back to Cloud Scheduler with
+# `IN_PROCESS_JOBS=off`.
+#
+#   ./deploy/collect-intraday.sh          create or update the fallback job, and the TTL policy
+#   ./deploy/collect-intraday.sh --off    pause the Cloud Scheduler job
+#   ./deploy/collect-intraday.sh --on     resume the Cloud Scheduler job
 #   ./deploy/collect-intraday.sh --now    run one collection immediately
 #
 # The third sibling of `collect.sh` and `collect-news.sh`, and the same kind
