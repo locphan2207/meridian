@@ -1231,6 +1231,23 @@ before it can be built.
 Design rounds that produced the product, newest first. Kept because *when* a
 decision was made is not recoverable from the code.
 
+- **2026-12-29 — Extended-hours (`pre`, `post`, `night`) 4-second SSE streaming on the header's second line**
+  (`priceStream.ts`, `meridian.ts`, `company.svelte.ts`, `live.svelte.ts`,
+  `terminal/[[symbol]]/+page.svelte`). The SSE stream (`GET /api/stream`) now
+  delivers batched `event: extended` (`ApiExtended[]`) frames alongside
+  regular-session `event: tick` frames so the open terminal symbol updates
+  every 4 seconds across pre-market, after-hours, and overnight sessions while
+  the headline price and day move remain strictly locked to the official
+  regular close. `CompanyState.applyExtended` merges incoming prints
+  monotonically through `mergeExtendedPrint` so slower 60-second REST
+  `/api/extended` answers never regress a fresher 4-second streamed print,
+  drives the second line's `.tick-flash` via `extendedTick`, feeds the `1D`
+  chart's grey extended line automatically via `withExtendedPrint`, and
+  suppresses redundant 20-second `/api/extended` polling while SSE ticks stay
+  fresh (resuming 20-second fallback automatically if SSE goes quiet or
+  disconnects). `QuoteHeader` discloses `"refreshes every 4s"` on the
+  second-line stamp while streaming and falls back to the REST/poll cadence
+  when polling.
 - **2026-12-29 — Real-time SSE price stream with bounded 4-second hot lane and hidden-tab disconnect**
   (#549, #550; `design/realtime-prices.md`, `meridian.ts`, `live.svelte.ts`,
   `indexFunds.svelte.ts`, `IndexStrip.svelte`, `terminal/[[symbol]]/+page.svelte`).

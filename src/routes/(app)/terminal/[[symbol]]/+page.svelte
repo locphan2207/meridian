@@ -600,7 +600,13 @@
 			companyPending={!record.settled}
 			tick={live.tick(symbol)}
 			afterTick={record.extendedTick}
-			afterPollMs={company.extendedPollMs}
+			afterPollMs={
+				live.status === 'streaming' &&
+				record.extended?.refreshMs !== undefined &&
+				record.extended.refreshMs < company.extendedPollMs
+					? undefined
+					: company.extendedPollMs
+			}
 			action={cornerAction}
 		/>
 		{#if !viewport.inspectorDock}

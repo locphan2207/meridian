@@ -37,6 +37,7 @@
 import { spawn } from 'node:child_process';
 import { createHmac } from 'node:crypto';
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -6566,6 +6567,10 @@ async function suiteHead(browser) {
  *   3. When `/api/stream` aborts while `/api/snapshots` succeeds, the terminal
  *      keeps rendering the snapshot price with zero uncaught errors and no
  *      false stale banner.
+ *   4. After-hours `event: extended` on an open `/api/stream` updates the
+ *      header's second line (`143.25`, `+2.32%`, `"refreshes every 4s"`) over
+ *      an older 60s REST `/api/extended` print while keeping the headline
+ *      locked to the regular close (`140.00`).
  */
 async function suiteStream(browser) {
 	section('Price stream · SSE ticks, hot focus & fallback');
@@ -6691,6 +6696,122 @@ async function suiteStream(browser) {
 		check('stream fallback raises no stale banner when snapshots succeed', banner === 0, { banner });
 		check('stream fallback throws no uncaught page errors', log.errors.length === 0, log.errors.slice(0, 3));
 		await page.close();
+	}
+
+	/* 3. Extended-hours `event: extended` updates second line at 4s while locking headline to close. */
+	{
+		const page = await browser.newPage({ viewport: { width: 1660, height: 1010 } });
+		const log = instrument(page);
+		const now = Date.now();
+		// 17:42 ET on 2026-12-29 (inside post-market 16:00–20:00 ET).
+		const postTradedAt = Date.parse('2026-12-29T22:42:00Z');
+		const extTicks = [
+			{
+				symbol: 'NVDA',
+				session: 'post',
+				px: 143.25,
+				change: 3.25,
+				pct: 2.32,
+				tradedAt: postTradedAt,
+				at: now,
+				refreshMs: 4000
+			}
+		];
+
+		// Keep the SSE connection open so `live.status` stays `'streaming'`
+		// (a buffered `route.fulfill` hits EOF and flips `EventSource` to error/polling).
+		const openStreams = new Set();
+		const sseServer = createServer((req, res) => {
+			res.writeHead(200, {
+				'Content-Type': 'text/event-stream',
+				'Cache-Control': 'no-cache',
+				'Access-Control-Allow-Origin': '*'
+			});
+			res.write(`retry: 600000\nevent: extended\ndata: ${JSON.stringify(extTicks)}\n\n`);
+			openStreams.add(res);
+			req.on('close', () => openStreams.delete(res));
+		});
+		await new Promise((resolve) => sseServer.listen(0, '127.0.0.1', resolve));
+		const ssePort = sseServer.address().port;
+
+		try {
+			await page.route('**/api/snapshots**', async (r) => {
+				const asked = (new URL(r.request().url()).searchParams.get('symbols') ?? '').split(',');
+				const rows = asked.map((s) => ({
+					symbol: s,
+					px: s === 'NVDA' ? 140.0 : 100.0,
+					pct: 1.0,
+					prevClose: s === 'NVDA' ? 138.61 : 99.01,
+					source: 'nasdaq',
+					at: now,
+					basis: 'close',
+					closeDate: '2026-12-29'
+				}));
+				await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) });
+			});
+
+			await page.route('**/api/extended/NVDA**', async (r) => {
+				await r.fulfill({
+					status: 200,
+					contentType: 'application/json',
+					body: JSON.stringify({
+						symbol: 'NVDA',
+						session: 'post',
+						px: 141.0,
+						change: 1.0,
+						pct: 0.71,
+						tradedAt: postTradedAt - 60_000,
+						at: now - 5_000,
+						refreshMs: 60_000
+					})
+				});
+			});
+
+			await page.route('**/api/stream**', async (r) => {
+				await r.fulfill({
+					status: 307,
+					headers: { Location: `http://127.0.0.1:${ssePort}/stream` }
+				});
+			});
+
+			await open(page, '/terminal/NVDA');
+			await page
+				.waitForFunction(
+					() => {
+						const after = document.querySelector('header.quote .after-hours')?.textContent ?? '';
+						const stamp = document.querySelector('header.quote .as-of .after-stamp')?.textContent ?? '';
+						return after.includes('143.25') && /refreshes every 4s/i.test(stamp);
+					},
+					null,
+					{ timeout: 30000 }
+				)
+				.catch(() => {});
+			await sleep(500);
+
+			const headline = (await page.locator('header.quote .last').first().textContent().catch(() => '')) ?? '';
+			const afterLine = (await page.locator('header.quote .after-hours').first().innerText().catch(() => '')).replace(/\s+/g, ' ');
+			const afterStamp = (await page.locator('header.quote .as-of .after-stamp').first().innerText().catch(() => '')).replace(/\s+/g, ' ');
+
+			check('extended stream keeps QuoteHeader headline locked to regular close 140.00', headline.includes('140.00'), {
+				headline: headline.trim()
+			});
+			check(
+				'extended stream updates second line to 143.25 (+2.32%) over older REST print',
+				afterLine.includes('143.25') && /\+2\.32%/.test(afterLine),
+				{ afterLine }
+			);
+			check('extended stream displays "refreshes every 4s" on the second-line stamp', /refreshes every 4s/i.test(afterStamp), {
+				afterStamp
+			});
+
+			await assertClean(log, 'stream extended');
+			await shot(page, 'stream-extended');
+		} finally {
+			for (const res of openStreams) res.end();
+			openStreams.clear();
+			await new Promise((resolve) => sseServer.close(resolve));
+			await page.close();
+		}
 	}
 }
 
