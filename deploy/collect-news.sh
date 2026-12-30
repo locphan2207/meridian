@@ -2,9 +2,15 @@
 #
 # The 15-minute news collection: GDELT's files, read into the store.
 #
-#   ./deploy/collect-news.sh          create or update the job, and the TTL policies
-#   ./deploy/collect-news.sh --off    pause it
-#   ./deploy/collect-news.sh --on     resume it
+# NOTE: Production now runs this 15-minute schedule in-process by default
+# (`IN_PROCESS_JOBS`, `src/lib/server/jobs.ts`). Keep this script for enabling
+# Firestore TTL policies, running one manual collection (`--now`), pausing
+# (`--off`), resuming (`--on`), or falling back to Cloud Scheduler with
+# `IN_PROCESS_JOBS=off`.
+#
+#   ./deploy/collect-news.sh          create or update the fallback job, and the TTL policies
+#   ./deploy/collect-news.sh --off    pause the Cloud Scheduler job
+#   ./deploy/collect-news.sh --on     resume the Cloud Scheduler job
 #   ./deploy/collect-news.sh --now    run one collection immediately
 #
 # The sibling of `collect.sh`, and the same kind of job: Cloud Scheduler

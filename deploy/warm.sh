@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
 #
-# Two scheduler jobs that keep the cache warm during market hours.
+# Two Cloud Scheduler jobs that keep the cache warm during market hours.
 #
-#   ./deploy/warm.sh          create or update the jobs
+# NOTE: Production now runs both warmers in-process by default
+# (`IN_PROCESS_JOBS`, `src/lib/server/jobs.ts`). Keep this script for pausing
+# (`--off`), resuming (`--on`), or falling back to Cloud Scheduler when running
+# with `IN_PROCESS_JOBS=off`.
+#
+#   ./deploy/warm.sh          create or update the fallback Cloud Scheduler jobs
 #   ./deploy/warm.sh --off    pause them
 #   ./deploy/warm.sh --on     resume them
 #
