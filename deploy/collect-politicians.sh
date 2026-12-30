@@ -3,9 +3,15 @@
 # The congressional trades collection: the House's periodic transaction
 # reports, read into the store for the Politicians tab.
 #
-#   ./deploy/collect-politicians.sh             create or update the job, and the TTL policies
-#   ./deploy/collect-politicians.sh --off       pause it
-#   ./deploy/collect-politicians.sh --on        resume it
+# NOTE: Production now runs this 08:20 / 20:20 ET daily schedule in-process by
+# default (`IN_PROCESS_JOBS`, `src/lib/server/jobs.ts`). Keep this script for
+# enabling Firestore TTL policies, running manual collections (`--now`,
+# `--backfill`), pausing (`--off`), resuming (`--on`), or falling back to Cloud
+# Scheduler with `IN_PROCESS_JOBS=off`.
+#
+#   ./deploy/collect-politicians.sh             create or update the fallback job, and the TTL policies
+#   ./deploy/collect-politicians.sh --off       pause the Cloud Scheduler job
+#   ./deploy/collect-politicians.sh --on        resume the Cloud Scheduler job
 #   ./deploy/collect-politicians.sh --now       run one collection immediately
 #   ./deploy/collect-politicians.sh --backfill  run collections until nothing is left to read
 #

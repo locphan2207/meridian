@@ -92,6 +92,29 @@ else
 	info "created"
 fi
 
+gcloud_project artifacts repositories set-cleanup-policies "$REPO" \
+	--location="$REGION" \
+	--policy=deploy/ar-cleanup-policy.json \
+	--quiet >/dev/null
+info "cleanup policy applied (keep latest 3, delete older/untagged)"
+
+# Cloud Build uploads source archives into gs://${PROJECT_ID}_cloudbuild on the
+# first build. Once the bucket exists, expire tarballs after 7 days and disable
+# soft delete so deleted archives do not linger as billable storage.
+CLOUDBUILD_BUCKET="gs://${PROJECT_ID}_cloudbuild"
+step "Cloud Build bucket: ${CLOUDBUILD_BUCKET}"
+
+if gcloud_project storage buckets describe "$CLOUDBUILD_BUCKET" --quiet >/dev/null 2>&1; then
+	gcloud_project storage buckets update "$CLOUDBUILD_BUCKET" \
+		--lifecycle-file=deploy/cloudbuild-lifecycle.json \
+		--soft-delete-duration=0 \
+		--quiet >/dev/null
+	info "lifecycle (7d delete) and soft-delete=0 applied"
+else
+	info "does not exist yet — created on first Cloud Build run; re-run ./deploy/bootstrap.sh afterwards, or run:"
+	info "gcloud storage buckets update ${CLOUDBUILD_BUCKET} --project=${PROJECT_ID} --lifecycle-file=deploy/cloudbuild-lifecycle.json --soft-delete-duration=0 --quiet"
+fi
+
 # ---- 3. Service account ------------------------------------------------------
 #
 # A dedicated account, and that is the point. A VM's default is the Compute

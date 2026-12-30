@@ -39,16 +39,18 @@ import { loadTargets, start as startScrapeSchedule } from '$lib/server/scrape';
 import { start as loadShortFloat } from '$lib/server/shortFloat';
 import { recordActiveSession, startMetrics } from '$lib/server/metrics';
 import { startDigestSchedule } from '$lib/server/metrics/digest';
+import { startJobs } from '$lib/server/jobs';
 
 /**
  * Once at boot: the price store's sweeps (`$lib/server/prices.ts`), the
- * screener's column warmer (`$lib/server/screen.ts`) and the daily scrape's
+ * screener's column warmer (`$lib/server/screen.ts`), the daily scrape's
  * schedule (`$lib/server/scrape.ts`) — after the scrape's targets file is
  * validated whole, which throws on a malformed file so a bad list fails the
  * release rather than a target silently going unread — the first load of
- * the last finviz run into memory (`$lib/server/shortFloat.ts`), and the
- * daily product metrics flush loop and 08:00 PT email digest schedule
- * (`$lib/server/metrics`).
+ * the last finviz run into memory (`$lib/server/shortFloat.ts`), the daily
+ * product metrics flush loop and 08:00 PT email digest schedule
+ * (`$lib/server/metrics`), and the in-process market warmers and collectors
+ * (`$lib/server/jobs.ts`).
  */
 export const init: ServerInit = async () => {
 	keepUpOnUnhandledRejection();
@@ -64,6 +66,7 @@ export const init: ServerInit = async () => {
 	loadShortFloat();
 	startMetrics();
 	startDigestSchedule();
+	startJobs();
 };
 
 /**
