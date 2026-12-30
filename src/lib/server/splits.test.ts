@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const reads = { bars: vi.fn(), splits: vi.fn(), restated: vi.fn() };
 
 vi.mock('./sources/nasdaq', () => ({
-	bars: (s: string, d: number) => reads.bars(s, d),
+	bars: (s: string, d: number, opts?: { cache?: boolean }) => reads.bars(s, d, opts),
 	splits: () => reads.splits(),
 	restatedPrevClose: (s: string) => reads.restated(s)
 }));
@@ -48,6 +48,14 @@ describe('dailyBars', () => {
 	it('a name with no split reads nothing more than its bars', async () => {
 		expect(await dailyBars('AAPL', 45)).toBe(HISTORY);
 		expect(reads.restated).not.toHaveBeenCalled();
+	});
+
+	it('forwards { cache: false } to nasdaq.bars and leaves interactive reads at the default', async () => {
+		await dailyBars('aapl', 400, { cache: false });
+		expect(reads.bars).toHaveBeenLastCalledWith('AAPL', 400, { cache: false });
+
+		await dailyBars('aapl', 400);
+		expect(reads.bars).toHaveBeenLastCalledWith('AAPL', 400, undefined);
 	});
 
 	it('a split not yet in effect is not applied', async () => {

@@ -83,9 +83,13 @@ export async function splitsOf(symbol: string, now = new Date()): Promise<Split[
 const told = new Map<string, number>();
 
 /** `nasdaq.bars`, with each effective split the read does not carry applied once. */
-export async function dailyBars(symbol: string, days: number): Promise<nasdaq.Bar[]> {
+export async function dailyBars(
+	symbol: string,
+	days: number,
+	options?: nasdaq.BarsOptions
+): Promise<nasdaq.Bar[]> {
 	const sym = symbol.toUpperCase();
-	const [bars, splits] = await Promise.all([nasdaq.bars(sym, days), splitsOf(sym)]);
+	const [bars, splits] = await Promise.all([nasdaq.bars(sym, days, options), splitsOf(sym)]);
 	if (!splits.length || !bars.length) return bars;
 
 	const restated = await nasdaq.restatedPrevClose(sym).catch(() => undefined);

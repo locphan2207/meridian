@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { stampInstant } from '$lib/domain/extendedPrint';
-import { UpstreamError } from '../http';
+import { clearCache, held } from '../cache';
+import { resetGates, UpstreamError } from '../http';
 import {
+	bars,
 	calendarPrints,
 	closeBlock,
 	currentSession,
@@ -1075,5 +1077,84 @@ describe('nightMinutes', () => {
 		const kept = nightMinutes(chart);
 		expect(kept).toHaveLength(30);
 		expect(kept[29].px).toBe(139);
+	});
+});
+
+describe('bars: cache option', () => {
+	const jsonResponse = (body: unknown) =>
+		new Response(JSON.stringify(body), {
+			status: 200,
+			headers: { 'content-type': 'application/json' }
+		});
+
+	const HISTORY_ENVELOPE = {
+		data: {
+			tradesTable: {
+				rows: [
+					{ date: '11/13/2026', close: '$162.85', volume: '1,000', open: '$160.00', high: '$165.00', low: '$159.00' },
+					{ date: '11/12/2026', close: '$161.00', volume: '900', open: '$159.50', high: '$162.00', low: '$158.00' }
+				]
+			}
+		},
+		status: { rCode: 200, bCodeMessage: null }
+	};
+
+	beforeEach(() => {
+		clearCache();
+		resetGates();
+	});
+
+	afterEach(() => {
+		vi.unstubAllGlobals();
+		clearCache();
+		resetGates();
+	});
+
+	it('caches fetched daily bars by default for interactive reads', async () => {
+		const urls: string[] = [];
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (input: string | URL) => {
+				const url = String(input);
+				urls.push(url);
+				if (url.includes('/info?')) {
+					return jsonResponse({ data: { symbol: 'AAPL' }, status: { rCode: 200, bCodeMessage: null } });
+				}
+				return jsonResponse(HISTORY_ENVELOPE);
+			})
+		);
+
+		const first = await bars('AAPL', 30);
+		const second = await bars('AAPL', 30);
+
+		expect(first).toHaveLength(2);
+		expect(second).toBe(first);
+		expect(held('nasdaq:bars:AAPL:30')).toBe(first);
+		expect(urls.filter((u) => u.includes('/historical?'))).toHaveLength(1);
+	});
+
+	it('does not write bars into cache.ts when { cache: false } is passed, while still caching assetClass', async () => {
+		const urls: string[] = [];
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (input: string | URL) => {
+				const url = String(input);
+				urls.push(url);
+				if (url.includes('/info?')) {
+					return jsonResponse({ data: { symbol: 'MSFT' }, status: { rCode: 200, bCodeMessage: null } });
+				}
+				return jsonResponse(HISTORY_ENVELOPE);
+			})
+		);
+
+		const first = await bars('MSFT', 400, { cache: false });
+		const second = await bars('MSFT', 400, { cache: false });
+
+		expect(first.map((b) => b.date)).toEqual(['2026-11-12', '2026-11-13']);
+		expect(second).toEqual(first);
+		expect(held('nasdaq:bars:MSFT:400')).toBeUndefined();
+		expect(held('nasdaq:class:MSFT')).toBe('stocks');
+		expect(urls.filter((u) => u.includes('/info?'))).toHaveLength(1);
+		expect(urls.filter((u) => u.includes('/historical?'))).toHaveLength(2);
 	});
 });
