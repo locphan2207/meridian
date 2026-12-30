@@ -21,9 +21,14 @@
 		"post:x": "node scripts/post/run.mjs"
 	},
 	"devDependencies": {
+		"@fontsource-variable/geist-mono": "^5.3.0",
+		"@fontsource-variable/newsreader": "^5.3.0",
+		"@fontsource-variable/onest": "^5.3.0",
+		"@sveltejs/adapter-node": "^5.5.7",
 		"@sveltejs/kit": "^2.63.0",
 		"@sveltejs/vite-plugin-svelte": "^7.1.2",
 		"@types/nodemailer": "^8.0.2",
+		"phosphor-svelte": "^3.1.0",
 		"svelte": "^5.56.1",
 		"svelte-check": "^4.6.0",
 		"typescript": "^6.0.3",
@@ -31,14 +36,9 @@
 		"vitest": "^4.1.10"
 	},
 	"dependencies": {
-		"@fontsource-variable/geist-mono": "^5.3.0",
-		"@fontsource-variable/newsreader": "^5.3.0",
-		"@fontsource-variable/onest": "^5.3.0",
-		"@sveltejs/adapter-node": "^5.5.7",
 		"firebase-admin": "^14.2.0",
 		"node-html-parser": "9.0.5",
 		"nodemailer": "^11.4.1",
-		"pdfjs-dist": "4.10.38",
-		"phosphor-svelte": "^3.1.0"
+		"pdfjs-dist": "4.10.38"
 	}
 }
