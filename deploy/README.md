@@ -7,19 +7,25 @@ same image Cloud Run used to.
 
 ```bash
 gcloud auth login
-./deploy/bootstrap.sh                                 # once per project
-./deploy/provision.sh                                 # once: address, firewall, the VM
+./deploy/bootstrap.sh                                 # once per project (APIs, AR cleanup, bucket lifecycle, SA, Firestore)
+./deploy/provision.sh                                 # once: static IP, firewall, Always Free e2-micro VM
 # add the A record it prints, and wait until public DNS answers with that address
 DOMAIN=meridian.example.com ./deploy/provision.sh     # once: Caddy asks for the certificate
 IDENTITY_PLATFORM_API_KEY=AIza... ./deploy/release.sh # build, deploy, verify — every release
-./deploy/warm.sh                                      # keep the cache warm during market hours
-./deploy/collect.sh                                   # collect Reddit chatter, hourly, around the clock
-./deploy/collect-news.sh                              # collect GDELT news, every 15 minutes (after collect.sh)
-./deploy/collect-intraday.sh                          # store each session for 5D, 16:20 + 20:20 ET weekdays (after collect.sh)
-./deploy/collect-politicians.sh                       # collect House trade filings, 08:20 + 20:20 ET daily (after collect.sh)
+./deploy/schedule-x.sh                                # optional: X poster schedule (the only production Cloud Scheduler job)
 ```
 
 Everything is idempotent. A run that fails halfway can simply be repeated.
+
+The two market-hours cache warmers and four collectors (`warm-overview`,
+`warm-universe`, `collect-social`, `collect-news`, `collect-intraday`,
+`collect-politicians`) now run **in-process by default** (`src/lib/server/jobs.ts`,
+`IN_PROCESS_JOBS=on|off`), so `warm.sh` and `collect*.sh` are no longer required
+for production cron. On a fresh project, still use `collect.sh` (mint
+`INGEST_TOKEN`) and `collect-news.sh` / `collect-intraday.sh` /
+`collect-politicians.sh` once to enable Firestore TTL policies (or later for
+manual `--now` / `--backfill` runs and Cloud Scheduler fallback with
+`IN_PROCESS_JOBS=off`).
 
 ## Why Compute Engine
 
@@ -30,8 +36,9 @@ because the question will come up again.
 upstream answer in memory, coalesces identical requests, and refreshes stale
 entries in the background *after* the response has gone. That is what keeps
 Nasdaq, which publishes no rate limit, from seeing one
-request per visitor. The hourly collector and the market-hours warmers also need
-a server that is already up when the scheduler calls. Anything that starts a
+request per visitor. The in-process collectors and market-hours warmers
+(`server/jobs.ts`, `server/scrape.ts`, `server/metrics/digest.ts`) also need a
+server that stays up on its own timers. Anything that starts a
 fresh process per request, or freezes one between requests, breaks the cache
 silently — which rules out Vercel, Netlify, Lambda, and Cloud Run in its default
 mode.
@@ -44,22 +51,25 @@ and 1 GiB charged every second of the month, whether anyone is looking or not.
 Pay-per-request is the thing that makes Cloud Run cheap, and it is exactly the
 thing this app has to turn off.
 
-| | Cloud Run, always on | Compute Engine e2-small |
-| --- | --- | --- |
-| Compute | 1 vCPU × 2.63M s × $0.000018 ≈ $47.30 | e2-small, 730 h × $0.01675 ≈ $12.23 |
-| Memory | 1 GiB × 2.63M s × $0.000002 ≈ $5.26 | included (2 GB) |
-| Free tier | − ≈ $5 | none for e2-small |
-| Disk | — | 20 GB standard ≈ $0.80 |
-| External IPv4 | — | in use, $0.005/h ≈ $3.65 |
-| **Per month** | **≈ $47** | **≈ $17** |
-| **Per year** | **≈ $570** | **≈ $200** |
+| | Cloud Run, always on | Compute Engine `e2-small` | Compute Engine `e2-micro` (current) |
+| --- | --- | --- | --- |
+| Compute | 1 vCPU × 2.63M s × $0.000018 ≈ $47.30 | `e2-small`, 730 h × $0.01675 ≈ $12.23 | `e2-micro` in `us-central1` → **$0** (Always Free) |
+| Memory | 1 GiB × 2.63M s × $0.000002 ≈ $5.26 | included (2 GB) | included (1 GB) |
+| Free tier | − ≈ $5 | none for `e2-small` | Always Free covers 1 `e2-micro` + 30 GB `pd-standard` |
+| Disk | — | 20 GB `pd-standard` ≈ $0.80 | 20 GB `pd-standard` → **$0** (≤ 30 GB Always Free) |
+| External IPv4 | — | in use, $0.005/h ≈ $3.65 | in use, $0.005/h ≈ $3.65 |
+| **Per month** | **≈ $47** | **≈ $17** | **≈ $3.65** |
+| **Per year** | **≈ $570** | **≈ $200** | **≈ $44** |
 
-us-central1 on-demand list prices when this was written; the
+`us-central1` on-demand list prices when this was written; the
 [pricing calculator](https://cloud.google.com/products/calculator) is the
-authority. e2-small is a shared-core type billed as half a vCPU plus 2 GB, which
-is why some third-party price lists, pricing it as two whole vCPUs, show about
-three times as much. Egress to the internet is billed the same either way. About **$370 a year** saved, on a product that earns nothing yet —
-the largest line in `MONETIZATION.md`'s floor that was ours to change.
+authority. Both `e2-micro` and `e2-small` are shared-core types (two vCPUs
+bursting on 0.25 / 0.50 vCPU respectively), which is why third-party price lists
+that price them as two whole vCPUs overstate them. Egress to the internet is
+billed the same either way (see the network tier note below). Moving off always-on
+Cloud Run and bounding memory to fit Always Free `e2-micro` saves about **$525 a
+year** (and ~$156/yr below `e2-small`), leaving only the static external IPv4
+address in the fixed monthly floor.
 
 **Nothing else about the project changes.** The VM runs as the same
 `meridian-run` service account, so Firestore, Identity Platform and the image
@@ -100,34 +110,91 @@ point is a shared cache (Memorystore) — and with one, Cloud Run's autoscaling
 becomes worth paying for again. The Cloud Run scripts are in git history at
 commit `0ccee10` (`git show 0ccee10:deploy/release.sh`).
 
-### Why not the free e2-micro
+### Always Free `e2-micro` and memory bounds
 
-One e2-micro is free in this region, which would leave only the address — about
-$4 a month. But its 1 GB has to hold the OS, Docker, Caddy and the Node process,
-and Cloud Run's 512 MiB default was already too small for the cache (a parsed
-~5,800-name universe among up to 2,000 entries). Worth trying with your eyes
-open, not as the default:
+One `e2-micro` (1 GB RAM) plus up to 30 GB `pd-standard` disk is Always Free in
+`us-central1`. Previously Meridian defaulted to `e2-small` (2 GB) because an
+uncapped 2,000-entry cache and full-universe daily-bar sweeps could push Node
+past a 1 GB VM. Memory is now bounded across three layers so `meridian-web`
+settles around ~369 MiB steady-state RAM with zero OOMs:
+
+- **Bounded upstream cache (`src/lib/server/cache.ts`)**: capped at
+  `MAX_ENTRIES = 600` and `MAX_BYTES = 48 MiB`, keeping heavy payloads
+  (`nasdaq:screener`, option chains, SEC XBRL, bars) from growing heap
+  unbounded.
+- **Non-caching warmer reads (`src/lib/server/screen.ts`)**: the screener
+  warmer reads per-company daily bars with `{ cache: false }` so background
+  sweeps never fill the interactive cache.
+- **V8 and container limits (`deploy/vm/meridian-vm.sh`)**: `meridian` starts
+  with `NODE_OPTIONS=--max-old-space-size=384` by default (overridable via
+  `env-NODE_OPTIONS` metadata) and Docker `--memory=512m`; `caddy` runs with
+  `--memory=128m`. That leaves comfortable headroom for Container-Optimized OS
+  and `dockerd` inside 1 GB.
+
+If traffic or memory ever outgrows `e2-micro`, resizing up to `e2-small` takes
+under two minutes (and set `MACHINE_TYPE=e2-small` in `deploy/config.sh` so a
+recreated VM matches):
 
 ```bash
 source deploy/config.sh
 gcloud compute instances stop "$VM" --zone="$ZONE"
-gcloud compute instances set-machine-type "$VM" --zone="$ZONE" --machine-type=e2-micro
+gcloud compute instances set-machine-type "$VM" --zone="$ZONE" --machine-type=e2-small
 gcloud compute instances start "$VM" --zone="$ZONE"
 ```
 
-Then watch the VM's memory in Cloud Monitoring for a trading week, and put it
-back the same way if it swaps. Set `MACHINE_TYPE` in `config.sh` to match, so
-a recreated VM gets the same size.
+If `e2-small` becomes the long-term size, buy a **1-Year Compute Engine Flexible
+CUD** (−28%, dropping `e2-small` compute from ~$12.23/mo to **~$8.81/mo**).
+**Do not buy a Resource-based CUD**: Resource-based CUDs enforce a 1-vCPU
+minimum, which exceeds a single `e2-small`'s 0.50 vCPU and costs more than
+paying on-demand.
+
+### Why the static external IPv4 ($3.65/mo) stays
+
+The remaining ~$3.65/mo line item is kept intentionally:
+
+- An **ephemeral** external IPv4 costs the exact same $0.005/h (~$3.65/mo) as a
+  static IPv4 in use, while breaking DNS stability if the VM is recreated.
+- Going **IPv6-only** without an IPv4 egress gateway breaks required upstreams:
+  `api.stripe.com` and `production.dataviz.cnn.io` are IPv4-only (no `AAAA`
+  record).
+- Putting **Cloud NAT** in front of an IPv4-less VM costs ~$32+/mo — nearly 9×
+  the static IPv4.
+
+*Network tier note:* the VM and static IP default to `PREMIUM` tier (1 GiB/mo
+free internet egress). If monthly egress ever exceeds 1 GiB/mo, switching both
+to `STANDARD` tier gives **200 GiB/mo free egress** in `us-central1`.
+
+### Build, registry, and storage free-tier guards
+
+Keeping the fixed bill at ~$3.65/mo also depends on CI builds and stored images
+staying inside their free tiers:
+
+- **Artifact Registry cleanup policy (`deploy/ar-cleanup-policy.json`)**:
+  applied by `bootstrap.sh`; keeps the latest 3 versions (`keepCount: 3`) and
+  deletes untagged and older tagged images after 24 hours (`86400s`), holding
+  registry storage below the 0.5 GB free tier.
+- **Default `e2-medium` Cloud Build worker (`deploy/build.yaml`,
+  `cloudbuild.yaml`)**: `machineType` is intentionally omitted so builds run on
+  the default `e2-medium` worker (**2,500 free build-minutes/month**) rather
+  than `E2_HIGHCPU_8` (which has zero free tier).
+- **Cloud Build source bucket lifecycle (`deploy/cloudbuild-lifecycle.json`)**:
+  `bootstrap.sh` applies a 7-day delete rule and `--soft-delete-duration=0` on
+  `gs://${PROJECT_ID}_cloudbuild` so uploaded source archives do not accumulate
+  billable storage.
+- **Slim runtime `dependencies`**: keeping production `dependencies` minimal in
+  `package.json` keeps both the runtime Docker image and Artifact Registry
+  footprint small.
 
 ## How the machine works
 
 ```
-visitor ──HTTPS──▶ static IP ──▶ meridian-web  (e2-small, Container-Optimized OS)
-                                   ├─ caddy           :80, :443  Let's Encrypt for $DOMAIN
+visitor ──HTTPS──▶ static IP ──▶ meridian-web  (e2-micro, Container-Optimized OS)
+                                   ├─ caddy           :80, :443  Let's Encrypt for $DOMAIN (--memory=128m)
                                    │    └──▶ meridian:3000       Docker network only
-                                   ├─ meridian        the app image, from Artifact Registry
+                                   ├─ meridian        the app image, from Artifact Registry (--memory=512m, V8 384 MiB)
+                                   │    └─ in-process jobs (2 warmers, 4 collectors, scrape, metrics digest)
                                    └─ meridian-watch  waits on the metadata server
-Cloud Scheduler ──HTTPS──▶ the same site    (two warmers, four collectors, the X poster)
+Cloud Scheduler ──HTTPS──▶ GitHub Actions   (meridian-post-x only — free tier)
 ```
 
 `provision.sh` hands the VM `vm/cloud-init.yaml`, which installs
@@ -166,6 +233,7 @@ PUBLIC_TRADINGVIEW_CHART= ./deploy/release.sh      # removes it
 CF_BEACON_TOKEN=<32 hex> ./deploy/release.sh        # Cloudflare Web Analytics
 SEC_USER_AGENT="Meridian ops@…" ./deploy/release.sh  # the SEC's fair-access contact
 PRICE_STORE_SLOW_MS=600000 ./deploy/release.sh       # the price store's slow tier, every 10 min
+IN_PROCESS_JOBS=off ./deploy/release.sh              # disable in-process warmers/collectors (Cloud Scheduler fallback)
 ```
 
 The price store always runs and logs one line a fast/slow sweep (`[prices] fast
@@ -187,10 +255,11 @@ ever passes the edge and the dashboard stays at zero. `release.sh` refuses a
 value that is not 32 hex characters.
 
 The VM adds the fixed ones itself: `NODE_ENV`, `PORT`, `PROTOCOL_HEADER`,
-`ADDRESS_HEADER`, `BODY_SIZE_LIMIT`, `GOOGLE_CLOUD_PROJECT`, and `SITE_URL` —
-`https://` plus the domain, unless an `env-SITE_URL` key says otherwise. That
-one is derived rather than stored, so changing the domain cannot leave Stripe
-sending customers back to the old one.
+`ADDRESS_HEADER`, `BODY_SIZE_LIMIT`, `GOOGLE_CLOUD_PROJECT`, `SITE_URL` —
+`https://` plus the domain, unless an `env-SITE_URL` key says otherwise — and
+`NODE_OPTIONS=--max-old-space-size=384`, unless an `env-NODE_OPTIONS` key
+overrides it. `SITE_URL` is derived rather than stored, so changing the domain
+cannot leave Stripe sending customers back to the old one.
 
 Metadata is readable by anyone with `compute.instances.get` on the project and
 by processes on the VM — the same exposure Cloud Run's plain environment
@@ -202,12 +271,12 @@ for now, and what to move to Secret Manager first.
 | Piece | Why |
 | --- | --- |
 | Container-Optimized OS | Docker preinstalled, a read-only root, and updates that download themselves. Nothing to `apt-get` and nothing to drift. |
-| e2-small | 2 GB for the cache with room for Caddy and the OS. Two shared vCPUs is plenty: the work is waiting on upstreams. |
+| `e2-micro` | Always Free in `us-central1`; 1 GB fits comfortably with the bounded cache (600 entries / 48 MiB), `NODE_OPTIONS=--max-old-space-size=384`, and Docker `--memory=512m` / `128m` caps. Two shared vCPUs is plenty: the work is waiting on upstreams. |
 | Caddy | HTTPS with automatic issuance and renewal, the HTTP→HTTPS redirect, HTTP/3 and compression, in four lines of config. |
 | App port unpublished | Only Caddy reaches `meridian:3000`, over the Docker network. Nothing reaches Node directly. |
 | `PROTOCOL_HEADER` | TLS terminates at Caddy, so the container sees plain HTTP. Without this `adapter-node` believes the origin is `http://` and every `Secure` cookie fails. |
 | `ADDRESS_HEADER` | Without it `event.getClientAddress()` returns Caddy rather than the visitor, and the sign-in throttle buckets the whole internet into one key. |
-| Static address | The DNS record survives the VM being recreated. |
+| Static address | The DNS record survives the VM being recreated, costs the same $3.65/mo as an ephemeral IPv4, and is required for IPv4-only upstreams (Stripe, CNN). |
 | `meridian-run` service account | The roles decide what the VM can do. `--scopes=cloud-platform` is only the ceiling. |
 | Shielded VM | Secure boot, vTPM and integrity monitoring. Free. |
 | Guest attributes | The VM's one way to answer back, with no extra role. |
@@ -344,19 +413,21 @@ PROJECT_ID=meridian-staging ./deploy/release.sh
 
 | File | Holds |
 | --- | --- |
-| `config.sh` | Project, region, the VM's names, and the metadata helpers. Sourced by the rest; not run directly. |
-| `bootstrap.sh` | APIs, image registry, service account, Firestore. Once per project. |
-| `provision.sh` | The static address, the firewall rule and the VM. Re-run to apply changes to `vm/`. |
+| `config.sh` | Project, region, the VM's names (`e2-micro` default), and the metadata helpers. Sourced by the rest; not run directly. |
+| `bootstrap.sh` | APIs, image registry + cleanup policy, Cloud Build bucket lifecycle, service account, Firestore. Once per project. |
+| `ar-cleanup-policy.json` | Artifact Registry cleanup policy: keeps the latest 3 image versions (`keepCount: 3`) and deletes untagged/older tagged images after 24 hours (stays inside the 0.5 GB free tier). |
+| `cloudbuild-lifecycle.json` | GCS lifecycle rule for `gs://${PROJECT_ID}_cloudbuild`: deletes source archives after 7 days (paired with `--soft-delete-duration=0`). |
+| `provision.sh` | The static address, the firewall rule and the `e2-micro` VM. Re-run to apply changes to `vm/`. |
 | `vm/cloud-init.yaml` | The machine's setup: three systemd units. |
-| `vm/meridian-vm.sh` | What those units run, on the VM: the env file, Caddy, the watcher. |
-| `build.yaml` | One Cloud Build step. Separate from the root `cloudbuild.yaml` because `gcloud builds submit --tag` cannot pass `--build-arg`. |
+| `vm/meridian-vm.sh` | What those units run, on the VM: the env file (default `NODE_OPTIONS=--max-old-space-size=384`), container memory caps (`512m` / `128m`), Caddy, and the watcher. |
+| `build.yaml` | One Cloud Build step on the default free-tier `e2-medium` worker. Separate from the root `cloudbuild.yaml` for manual releases. |
 | `release.sh` | Build the current commit, deploy it, verify it. `--tag` deploys one already built; `--verify` only checks. |
-| `warm.sh` | Two scheduler jobs against `/api/overview` and `/api/universe`. |
-| `collect.sh` | The hourly chatter collection, and the token it authenticates with. |
-| `collect-news.sh` | The 15-minute GDELT news collection, on the same token, and the TTL policies that expire it. |
-| `collect-intraday.sh` | The after-the-close intraday collection behind `5D`, on the same token, and the TTL policy that expires it. |
-| `collect-politicians.sh` | The twice-daily House PTR collection behind the Politicians tab, on the same token, and the TTL policies that expire it. |
-| `schedule-x.sh` | The X poster's schedule: one job, 08:45 and 16:45 New York on weekdays, that dispatches the `post-x.yml` workflow on GitHub. Needs a fine-grained GitHub token (`X_DISPATCH_TOKEN`); see its header and `scripts/README.md`. |
+| `warm.sh` | Fallback Cloud Scheduler jobs for `/api/overview` and `/api/universe` (now run in-process by default via `src/lib/server/jobs.ts`; use with `IN_PROCESS_JOBS=off`). |
+| `collect.sh` | Mints/prints `INGEST_TOKEN`, runs manual `--now` chatter collection, or manages the fallback Cloud Scheduler job (now in-process by default). |
+| `collect-news.sh` | Enables Firestore TTL policies for stored news, runs manual `--now` collection, or manages the fallback Cloud Scheduler job (now in-process by default). |
+| `collect-intraday.sh` | Enables the Firestore TTL policy for `5D` intraday sessions, runs manual `--now` collection, or manages the fallback Cloud Scheduler job (now in-process by default). |
+| `collect-politicians.sh` | Enables Firestore TTL policies for House PTR filings, runs `--now` / `--backfill`, or manages the fallback Cloud Scheduler job (now in-process by default). |
+| `schedule-x.sh` | The X poster's schedule — the one Cloud Scheduler job in production (free inside the 3-job billing-account quota): 08:45 and 16:45 New York on weekdays, dispatching `post-x.yml` on GitHub so `X_DISPATCH_TOKEN` stays off the VM. See its header and `scripts/README.md`. |
 | `import-cloud-run.sh` | One-time: copies a Cloud Run service's environment onto the VM. |
 
 The root `Dockerfile`, `.dockerignore` and `cloudbuild.yaml` are the other half:
@@ -473,35 +544,54 @@ account. The app logs how many addresses are set at start, never which.
 `PLUS_PREVIEW= ./deploy/release.sh` removes it. Nothing caches in front of the
 VM: Caddy proxies and compresses, and the Cloudflare record is DNS-only.
 
-## The collection, and why it is not a warmer
+## Background jobs and collections
 
-`warm.sh` sends traffic at public read routes and changes nothing, which is why
-it needs no authentication and no new endpoint. `collect.sh` is a different
-animal: it calls `POST /api/ingest/social`, the only write endpoint in the
-market half of the app.
+Production runs the six self-calling jobs (`warm-overview`, `warm-universe`,
+`collect-social`, `collect-news`, `collect-intraday`, `collect-politicians`)
+**in-process by default** via `src/lib/server/jobs.ts` — the same pattern as
+`server/scrape.ts` and `server/metrics/digest.ts`:
 
-Three things follow from that, and each is a decision rather than a default.
+- **Controlled by `IN_PROCESS_JOBS=on|off`** (default `on` when
+  `NODE_ENV=production`).
+- **Schedules and safety**: market warmers run every 60 s during weekdays
+  09:00–16:59 New York; each collector runs on its wall-clock schedule with an
+  independent single-flight lock, retry backoff (`collect-social`: 30 s / 60 s /
+  120 s; the other three: 60 s), and startup catch-up for `collect-social` (when
+  the current UTC hour is missing) and `collect-intraday` (weekdays at or after
+  16:20 ET).
+- **One Cloud Scheduler job left**: only `meridian-post-x` stays on Cloud
+  Scheduler, which is **free** inside Google Cloud's 3-job billing-account quota
+  and keeps `X_DISPATCH_TOKEN` off the VM.
+- **Endpoints and scripts stay intact**: `/api/ingest/*`, `deploy/warm.sh`, and
+  `deploy/collect*.sh` remain available for one-time setup (`INGEST_TOKEN` and
+  Firestore TTL policies), manual `--now` / `--backfill` runs, and instant
+  Cloud Scheduler fallback (`IN_PROCESS_JOBS=off ./deploy/release.sh`, then run
+  `warm.sh` / `collect*.sh`).
 
-**It runs round the clock.** The warmers run weekdays 09:00–16:59 New York
+### Why collections are not warmers
+
+The warmers (`warm-overview`, `warm-universe`, or `warm.sh` in fallback mode)
+hit public read routes and change nothing, which is why they need no
+authentication and no new endpoint. The collectors (`POST /api/ingest/*`) are
+write endpoints, and three things follow from that:
+
+**They run on their own clocks.** The warmers run weekdays 09:00–16:59 New York
 because that is when prices move. Reddit does not keep market hours —
 r/wallstreetbets is loudest after the close and through the weekend — so
-collecting only during the session would miss the part worth having.
+collecting chatter only during the session would miss the part worth having.
 
-**It authenticates.** The site serves a public terminal, so nothing in front of
-it is checking callers and the route has to. A shared secret in a header,
-compared in constant time, is the proportionate control for an endpoint whose
-worst case is a stranger making us re-fetch two public JSON feeds; the full
-reasoning, including why not OIDC validation, is in
+**Their HTTP routes authenticate.** The site serves a public terminal, so
+nothing in front of it is checking callers and `/api/ingest/*` has to. A shared
+secret in `x-ingest-token`, compared in constant time, is the proportionate
+control for an endpoint whose worst case is a stranger making us re-fetch two
+public JSON feeds; the full reasoning, including why not OIDC validation, is in
 `src/lib/server/history/config.ts`. Unset in production, the route refuses — a
 forgotten variable fails shut.
 
-**It is idempotent, so retries are free.** The snapshot is keyed by its hour and
-the series append replaces a point at an hour it already holds. A scheduler
-retrying a request whose response was lost changes nothing, which is what makes
-`--max-retry-attempts=3` safe to set.
-
-Cloud Scheduler's first three jobs are free. The warmers use two; this is the
-third.
+**They are idempotent, so retries are free.** Each snapshot is keyed by its
+hour/article/session/`DocID`, so retrying a run whose response was lost changes
+nothing — both for in-process retries and for Cloud Scheduler's
+`--max-retry-attempts` in fallback mode.
 
 ### Running the collectors from a cloud session
 
@@ -522,7 +612,7 @@ keyfile="$(umask 077; mktemp)"
 printf '%s' "$MERIDIAN_JOBS_KEY" >"$keyfile"
 gcloud auth activate-service-account --key-file="$keyfile"; rm -f "$keyfile"
 INGEST_TOKEN="$MERIDIAN_INGEST_TOKEN" DOMAIN=meridianstock.app \
-  PROJECT_ID=meridian-stock-dashboard ./deploy/collect-news.sh
+  PROJECT_ID=meridian-stock-dashboard ./deploy/collect-news.sh --now
 gcloud auth revoke --all; rm -rf "$CLOUDSDK_CONFIG"
 ```
 
@@ -532,100 +622,92 @@ key cannot enable TTL policies or view Scheduler jobs.
 
 ### The news collection
 
-`collect-news.sh` is the same kind of job for the second stored dataset:
-`POST /api/ingest/news` every fifteen minutes (five past each GDELT slot), round
-the clock, with the token `collect.sh` keeps — it reads that token and never
-mints one, so run `collect.sh` first. Each run reads the GDELT files newer than
-its cursor, at most eight; the design is `design/gdelt-news.md`.
+`collect-news` runs in-process every fifteen minutes (five past each GDELT slot,
+`:05/:20/:35/:50` UTC), round the clock. Each run reads the GDELT files newer
+than its cursor, at most eight; the design is `design/gdelt-news.md`.
 
-It also enables Firestore **TTL policies** on `expireAt` for `newsCompanies`
-and `newsSlots`, which is what expires stored news after fourteen days with no
-prune job of ours. That is the one thing to run once after the release that
-ships it:
+`deploy/collect-news.sh` calls `POST /api/ingest/news` with the token
+`collect.sh` keeps (it reads that token and never mints one) and enables
+Firestore **TTL policies** on `expireAt` for `newsCompanies` and `newsSlots`,
+which expire stored news after fourteen days with no prune job of ours:
 
 ```bash
-./deploy/collect-news.sh          # the TTL policies and the job
-./deploy/collect-news.sh --now    # one run, and its report
+./deploy/collect-news.sh          # enable TTL policies (and fallback Scheduler job if needed)
+./deploy/collect-news.sh --now    # one manual run, and its report
 ```
 
-It is idempotent like everything else here, and so is the route: every write
-is a merge keyed by article, so `--max-retry-attempts=1` is safe. It is the
-**fourth** scheduler job, so it costs $0.10 a month — accepted by the owner.
-Firestore cost: about 1,700 writes a day and at most a few hundred TTL deletes,
-inside the free tier beside the chatter history's ~2,000 writes.
+It is idempotent like everything else here, and so is the route: every write is
+a merge keyed by article. Firestore cost: about 1,700 writes a day and at most a
+few hundred TTL deletes, inside the free tier beside the chatter history's
+~2,000 writes.
 
 ### The intraday collection
 
-`collect-intraday.sh` is the third: `POST /api/ingest/intraday` at 16:20 and
-20:20 New York time, Monday to Friday — one job, two times, in
-`America/New_York` so it follows daylight saving. Each run stores the session
-Nasdaq's chart feed is serving once it has closed: the index funds, the S&P 500
-and up to a hundred recently opened names, as fifteen-minute closes in one
-document per session (`domain/intraday.ts`). The 20:20 run reads only what the
-first one missed. Same token, read never minted, so `collect.sh` first.
+`collect-intraday` runs in-process at 16:20 and 20:20 New York time, Monday to
+Friday (in `America/New_York` so it follows daylight saving), with startup
+catch-up on weekdays at or after 16:20 ET. Each run stores the session Nasdaq's
+chart feed is serving once it has closed: the index funds, the S&P 500 and up to
+a hundred recently opened names, as fifteen-minute closes in one document per
+session (`domain/intraday.ts`). The 20:20 run reads only what the first one
+missed.
 
 ```bash
-./deploy/collect-intraday.sh          # the TTL policy and the job
-./deploy/collect-intraday.sh --now    # one run, and its report
+./deploy/collect-intraday.sh          # enable TTL policy (and fallback Scheduler job if needed)
+./deploy/collect-intraday.sh --now    # one manual run, and its report
 ```
 
-Idempotent like the others — a rerun merges the same closes. It is the
-**fifth** scheduler job, $0.10 a month. A full run is ~520 Nasdaq requests over
-~85 seconds at six a second, under the shared gate; Firestore is one or two
-~100 KB writes a day and a TTL delete per session.
+Idempotent like the others — a rerun merges the same closes. A full run is ~520
+Nasdaq requests over ~85 seconds at six a second, under the shared gate;
+Firestore is one or two ~100 KB writes a day and a TTL delete per session.
 
 ### The congressional trades collection
 
-`collect-politicians.sh` is the fourth: `POST /api/ingest/politicians` at 08:20
-and 20:20 New York time, every day. Each run makes a conditional GET of the
-House Clerk's yearly index (and the previous year's from January to June),
-reads at most forty new periodic transaction reports, oldest first — the
-electronic ones parsed, the paper ones listed and never transcribed — and
-writes filings, then the month and member packs, then its ledger
-(`domain/congressArchive.ts`, `design/politicians.md` section 8). A run that
-finds nothing new is one request and writes nothing. Same token, read never
-minted, so `collect.sh` first.
+`collect-politicians` runs in-process at 08:20 and 20:20 New York time, every
+day. Each run makes a conditional GET of the House Clerk's yearly index (and the
+previous year's from January to June), reads at most forty new periodic
+transaction reports, oldest first — the electronic ones parsed, the paper ones
+listed and never transcribed — and writes filings, then the month and member
+packs, then its ledger (`domain/congressArchive.ts`, `design/politicians.md`
+section 8). A run that finds nothing new is one request and writes nothing.
 
-It also enables Firestore **TTL policies** on `expireAt` for
-`congressFilings`, `congressMonths`, `congressMemberYears` and
-`congressMembers`, which expire filings six months after their filing date
-(the owner's decision); `congressLedger` has no `expireAt` and needs no
-policy. Run it once after the release that ships it, then backfill the six
-months:
+`deploy/collect-politicians.sh` also enables Firestore **TTL policies** on
+`expireAt` for `congressFilings`, `congressMonths`, `congressMemberYears` and
+`congressMembers`, which expire filings six months after their filing date (the
+owner's decision); `congressLedger` has no `expireAt` and needs no policy. Run
+it once on a fresh project, then backfill the six months:
 
 ```bash
-./deploy/collect-politicians.sh             # the TTL policies and the job
+./deploy/collect-politicians.sh             # enable TTL policies (and fallback Scheduler job if needed)
 ./deploy/collect-politicians.sh --backfill  # runs until the backlog is empty (~7 runs)
-./deploy/collect-politicians.sh --now       # one run, and its report
+./deploy/collect-politicians.sh --now       # one manual run, and its report
 ```
 
 Idempotent like the others: a filing is keyed by the Clerk's `DocID` and a pack
-is rebuilt from its filings, so a rerun writes the same documents. It is the
-**sixth** scheduler job, $0.10 a month. The Clerk sees 1–3 requests a normal
-run and at most forty PDFs at two a second; Firestore under thirty writes a
-day, a few hundred during the backfill.
+is rebuilt from its filings, so a rerun writes the same documents. The Clerk
+sees 1–3 requests a normal run and at most forty PDFs at two a second; Firestore
+under thirty writes a day, a few hundred during the backfill.
 
 ### The X poster's schedule
 
-`schedule-x.sh` is the **seventh** scheduler job, $0.10 a month. Unlike the
-others it does not call this site: it POSTs to GitHub's workflow-dispatch API
-to start `.github/workflows/post-x.yml` (the poster runs on a GitHub runner,
-not the VM), at 08:45 and 16:45 New York time, weekdays, with
-`scheduled=true` so the run is the schedule's and not a manual one. It
-replaced GitHub's own cron, which started Monday 7 December 2026's runs 5 to 8
-hours late and skipped the morning ones (owner, 8 December 2026: "Go with
-google cloud scheduler entirely"). The only secret is a fine-grained GitHub
-token (this repository, Actions: Read and write), held in the job's
-`Authorization` header; it expires, and posting stops when it does. The
-token's steps are in the script's header. Without `X_DISPATCH_TOKEN` the job
-is created paused.
+`schedule-x.sh` manages `meridian-post-x`, the **only** Cloud Scheduler job in
+production — free inside Google Cloud's 3-job billing-account quota. Unlike the
+six jobs that moved in-process, it does not call this site: it POSTs to GitHub's
+workflow-dispatch API to start `.github/workflows/post-x.yml` (the poster runs
+on a GitHub runner, not the VM), at 08:45 and 16:45 New York time, weekdays,
+with `scheduled=true` so the run is the schedule's and not a manual one. Keeping
+it in Cloud Scheduler keeps `X_DISPATCH_TOKEN` off the VM. It replaced GitHub's
+own cron, which started Monday 7 December 2026's runs 5 to 8 hours late and
+skipped the morning ones (owner, 8 December 2026: "Go with google cloud
+scheduler entirely"). The only secret is a fine-grained GitHub token (this
+repository, Actions: Read and write), held in the job's `Authorization` header;
+it expires, and posting stops when it does. The token's steps are in the
+script's header. Without `X_DISPATCH_TOKEN` the job is created paused.
 
 ### The daily scrape
 
 Not a scheduler job: the app runs it itself at 06:20 New York time
 (`src/lib/server/scrape.ts`); a morning the VM is down for, or restarting
-through, is skipped, and nothing runs after a release. It is not a Cloud
-Scheduler job because the free tier's three are already spent. Nothing to deploy beyond
+through, is skipped, and nothing runs after a release. Nothing to deploy beyond
 the release: it is on whenever `NODE_ENV=production`, as the container sets.
 `SCRAPE_SCHEDULE=off` in the VM's environment stops it;
 `POST /api/ingest/scrape` with the ingest token runs it by hand (202, or 409
@@ -672,15 +754,16 @@ DOMAIN=meridian.example.com ./deploy/provision.sh
 ./deploy/release.sh                                # deploys; stops at the DNS check
 # point the domain's A record at the VM
 ./deploy/release.sh --verify
-./deploy/warm.sh && ./deploy/collect.sh && ./deploy/collect-news.sh   # repoints the scheduler jobs
 ./deploy/import-cloud-run.sh --delete
 ```
 
-The import copies the ingest token, so the scheduler keeps working throughout.
-In Stripe, edit the existing webhook endpoint's URL rather than adding a new
-endpoint: an edited endpoint keeps its signing secret, a new one needs
-`STRIPE_WEBHOOK_SECRET` set again. Cloud Run keeps serving until DNS moves, so
-the switch costs no more than the time Caddy takes to get its certificate.
+The import copies the ingest token; once the VM is running in-process jobs, any
+old self-calling Cloud Scheduler jobs can be deleted (leaving `meridian-post-x`
+if configured). In Stripe, edit the existing webhook endpoint's URL rather than
+adding a new endpoint: an edited endpoint keeps its signing secret, a new one
+needs `STRIPE_WEBHOOK_SECRET` set again. Cloud Run keeps serving until DNS
+moves, so the switch costs no more than the time Caddy takes to get its
+certificate.
 
 ## Traps
 

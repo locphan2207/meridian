@@ -29,7 +29,7 @@ DOMAIN="${DOMAIN:-}"
 
 ZONE="${ZONE:-${REGION}-a}"
 VM="${VM:-meridian-web}"
-MACHINE_TYPE="${MACHINE_TYPE:-e2-small}"
+MACHINE_TYPE="${MACHINE_TYPE:-e2-micro}"
 ADDRESS_NAME="${ADDRESS_NAME:-meridian-web-ip}"
 NETWORK_TAG="${NETWORK_TAG:-meridian-web}"
 
