@@ -9,7 +9,7 @@
 #   ./deploy/provision.sh --restart                     …and reboot so they apply now
 #
 # What it makes: a static external address, a firewall rule for 80 and 443, and
-# one e2-small VM on Container-Optimized OS whose setup is deploy/vm/. It does
+# one e2-micro VM on Container-Optimized OS whose setup is deploy/vm/. It does
 # not deploy the app — release.sh does that, by writing the image to run into
 # this VM's metadata.
 #
